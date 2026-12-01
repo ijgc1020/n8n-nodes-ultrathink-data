@@ -15,7 +15,7 @@ export class UltrathinkApi implements ICredentialType {
 			displayName: 'Gateway Base URL',
 			name: 'baseUrl',
 			type: 'string',
-			default: 'https://api.ultrathink-labs.example',
+			default: 'https://ultrathink-api-gateway.ijgc1020pr.workers.dev',
 			placeholder: 'https://your-gateway-host.onrender.com',
 			description: 'Base URL of your Ultrathink Labs API Gateway (self-hosted or managed).',
 			required: true,
