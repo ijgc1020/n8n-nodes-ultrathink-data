@@ -1,0 +1,37 @@
+name: Publish Verified n8n Community Node (npm Provenance)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish-npm-provenance:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20 with npm registry
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Verify zero runtime dependencies (n8n Cloud Verification Gate)
+        run: |
+          node -e "const p=require('./package.json'); const d=Object.keys(p.dependencies||{}); if(d.length>0){console.error('Runtime dependencies forbidden for n8n Cloud verification:', d); process.exit(1);} console.log('PASS: 0 runtime dependencies');"
+
+      - name: Install devDependencies & build
+        run: |
+          npm install
+          npm run build
+
+      - name: Publish with mandatory May 2026 Sigstore Provenance
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

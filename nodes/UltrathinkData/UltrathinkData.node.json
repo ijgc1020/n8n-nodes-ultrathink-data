@@ -1,0 +1,15 @@
+{
+  "node": "n8n-nodes-ultrathink-data.ultrathinkData",
+  "nodeVersion": "1.0",
+  "codexVersion": "1.0",
+  "categories": ["Data & Storage", "Marketing", "Sales", "Finance & Accounting"],
+  "resources": {
+    "primaryDocumentation": [
+      { "url": "https://github.com/ijgc1020/n8n-nodes-ultrathink-data#readme" }
+    ],
+    "credentialDocumentation": [
+      { "url": "https://github.com/ijgc1020/n8n-nodes-ultrathink-data#authentication" }
+    ]
+  },
+  "alias": ["llms.txt", "GEO", "SEO audit", "ATS jobs", "Greenhouse", "Ashby", "SEC Form 4", "App Store reviews", "Shopify"]
+}

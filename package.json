@@ -1,0 +1,53 @@
+{
+  "name": "n8n-nodes-ultrathink-data",
+  "version": "1.0.0",
+  "description": "n8n Verified Community Node for Ultrathink Labs Pure-HTTP Data & AI Intelligence APIs (Direct ATS Jobs, Technical SEO + llms.txt GEO Audit, B2B Enrichment, Google News, App Store Reviews, Podcast Host Emails, Shopify Catalogs, Substack, SEC Form 4 & Biotech Catalysts).",
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "llms-txt",
+    "seo-audit",
+    "ats-jobs",
+    "sec-edgar",
+    "data-enrichment",
+    "ultrathink-labs"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/ijgc1020/n8n-nodes-ultrathink-data",
+  "author": {
+    "name": "Ultrathink Labs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ijgc1020/n8n-nodes-ultrathink-data.git"
+  },
+  "main": "index.js",
+  "scripts": {
+    "build": "tsc && node -e \"const fs=require('fs'); fs.copyFileSync('nodes/UltrathinkData/ultrathink.svg','dist/nodes/UltrathinkData/ultrathink.svg'); fs.copyFileSync('nodes/UltrathinkData/UltrathinkData.node.json','dist/nodes/UltrathinkData/UltrathinkData.node.json');\"",
+    "prepublishOnly": "npm run build"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/UltrathinkApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/UltrathinkData/UltrathinkData.node.js"
+    ]
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "n8n-workflow": "^1.82.0",
+    "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=20.15"
+  }
+}
