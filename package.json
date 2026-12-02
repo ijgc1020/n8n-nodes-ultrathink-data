@@ -1,15 +1,18 @@
 {
   "name": "n8n-nodes-ultrathink-data",
-  "version": "1.0.0",
-  "description": "n8n Verified Community Node for Ultrathink Labs Pure-HTTP Data & AI Intelligence APIs (Direct ATS Jobs, Technical SEO + llms.txt GEO Audit, B2B Enrichment, Google News, App Store Reviews, Podcast Host Emails, Shopify Catalogs, Substack, SEC Form 4 & Biotech Catalysts).",
+  "version": "2.0.0",
+  "description": "n8n Community Node for Ultrathink Labs Pure-HTTP Edge APIs: Google UCP & A2A Audits, Brand-vs-Brand UCP Compare, US/UK 10-Digit HTS Duty Calc, EU BFSG Statements, Global GTIN Recalls, Direct ATS Jobs, SEO + llms.txt GEO Audit, B2B Enrichment, Shopify, SEC Form 4 & Biotech Catalysts.",
   "keywords": [
     "n8n-community-node-package",
     "n8n",
+    "google-ucp",
     "llms-txt",
+    "a2a",
+    "eu-compliance",
+    "hts-tariffs",
     "seo-audit",
     "ats-jobs",
     "sec-edgar",
-    "data-enrichment",
     "ultrathink-labs"
   ],
   "license": "MIT",

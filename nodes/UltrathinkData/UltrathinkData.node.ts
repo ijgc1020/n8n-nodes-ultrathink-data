@@ -167,6 +167,75 @@ export class UltrathinkData implements INodeType {
 							},
 						},
 					},
+					{
+						name: 'Audit Google UCP (/.well-known/ucp), A2A & /llms.txt',
+						value: 'ucpAudit',
+						action: 'Audit any store for Google UCP, A2A agent card and AI bot access',
+						routing: {
+							request: {
+								method: 'GET',
+								url: '/v1/ucp-audit',
+								qs: { url: '={{$parameter["targetUrl"]}}' },
+							},
+						},
+					},
+					{
+						name: 'Compare Two Brands Head-to-Head on Google UCP & GEO',
+						value: 'ucpCompare',
+						action: 'Compare two domains on Google UCP, A2A and AI-search readiness',
+						routing: {
+							request: {
+								method: 'GET',
+								url: '/v1/ucp-compare',
+								qs: { a: '={{$parameter["domainA"]}}', b: '={{$parameter["domainB"]}}' },
+							},
+						},
+					},
+					{
+						name: 'Calculate US/UK 10-Digit HTS & Section 301 Landed Duty',
+						value: 'importDutyCalc',
+						action: 'Validate 10-digit HTS code and compute US/UK landed duty + MPF',
+						routing: {
+							request: {
+								method: 'GET',
+								url: '/v1/import-duty-calc',
+								qs: {
+									hts: '={{$parameter["htsCode"]}}',
+									value_usd: '={{$parameter["valueUsd"]}}',
+									origin: '={{$parameter["originCountry"]}}',
+									dest: '={{$parameter["destCountry"]}}',
+								},
+							},
+						},
+					},
+					{
+						name: 'Generate EU EAA / German BFSG Accessibility Statement',
+						value: 'bfsgStatement',
+						action: 'Scan a URL and draft localized DE/EN/FR/ES BFSG accessibility statement',
+						routing: {
+							request: {
+								method: 'GET',
+								url: '/v1/bfsg-statement',
+								qs: {
+									url: '={{$parameter["targetUrl"]}}',
+									company: '={{$parameter["companyName"]}}',
+									lang: '={{$parameter["lang"]}}',
+								},
+							},
+						},
+					},
+					{
+						name: 'Check Global GTIN Product Safety Recalls (FR/US/EU)',
+						value: 'globalRecalls',
+						action: 'Screen products/GTINs against FR RappelConso, US CPSC & EU RASFF',
+						routing: {
+							request: {
+								method: 'GET',
+								url: '/v1/global-recalls',
+								qs: { q: '={{$parameter["query"]}}', limit: '={{$parameter["limit"]}}' },
+							},
+						},
+					},
 				],
 			},
 			{
@@ -255,6 +324,69 @@ export class UltrathinkData implements INodeType {
 				displayOptions: { show: { operation: ['secForm4Buys'] } },
 			},
 			{
+				displayName: 'Target Website URL',
+				name: 'targetUrl',
+				type: 'string',
+				default: 'https://allbirds.com',
+				displayOptions: { show: { operation: ['ucpAudit', 'bfsgStatement'] } },
+			},
+			{
+				displayName: 'Domain A (Compare)',
+				name: 'domainA',
+				type: 'string',
+				default: 'paypal.com',
+				displayOptions: { show: { operation: ['ucpCompare'] } },
+			},
+			{
+				displayName: 'Domain B (Compare)',
+				name: 'domainB',
+				type: 'string',
+				default: 'stripe.com',
+				displayOptions: { show: { operation: ['ucpCompare'] } },
+			},
+			{
+				displayName: '10-Digit HTS Code',
+				name: 'htsCode',
+				type: 'string',
+				default: '8471.30.0100',
+				displayOptions: { show: { operation: ['importDutyCalc'] } },
+			},
+			{
+				displayName: 'Declared Goods Value (USD)',
+				name: 'valueUsd',
+				type: 'number',
+				default: 3500,
+				displayOptions: { show: { operation: ['importDutyCalc'] } },
+			},
+			{
+				displayName: 'Origin Country (ISO-2)',
+				name: 'originCountry',
+				type: 'string',
+				default: 'CN',
+				displayOptions: { show: { operation: ['importDutyCalc'] } },
+			},
+			{
+				displayName: 'Destination (US or UK)',
+				name: 'destCountry',
+				type: 'string',
+				default: 'US',
+				displayOptions: { show: { operation: ['importDutyCalc'] } },
+			},
+			{
+				displayName: 'Company Legal Name',
+				name: 'companyName',
+				type: 'string',
+				default: 'MusterShop GmbH',
+				displayOptions: { show: { operation: ['bfsgStatement'] } },
+			},
+			{
+				displayName: 'Language (en/de/fr/es)',
+				name: 'lang',
+				type: 'string',
+				default: 'de',
+				displayOptions: { show: { operation: ['bfsgStatement'] } },
+			},
+			{
 				displayName: 'Limit',
 				name: 'limit',
 				type: 'number',
@@ -270,6 +402,7 @@ export class UltrathinkData implements INodeType {
 							'substackPosts',
 							'secForm4Buys',
 							'biotechCatalysts',
+							'globalRecalls',
 						],
 					},
 				},
