@@ -21,12 +21,13 @@ export class UltrathinkApi implements ICredentialType {
 			required: true,
 		},
 		{
-			displayName: 'API Key / RapidAPI Key',
+			displayName: 'Ultrathink Gateway API Key',
 			name: 'apiKey',
 			type: 'string',
 			typeOptions: { password: true },
 			default: '',
-			description: 'Ultrathink Gateway X-API-Key or commercial RapidAPI subscription key.',
+			description:
+				'X-API-Key for https://api.eurocompliancestudio.com (or a self-hosted Ultrathink Gateway). RapidAPI subscribers should use RapidAPI\'s proxy base URL and X-RapidAPI-Key / X-RapidAPI-Host headers instead.',
 			required: true,
 		},
 	];
@@ -43,7 +44,7 @@ export class UltrathinkApi implements ICredentialType {
 	test: ICredentialTestRequest = {
 		request: {
 			baseURL: '={{$credentials.baseUrl}}',
-			url: '/health',
+			url: '/v1/auth-check',
 			method: 'GET',
 		},
 	};

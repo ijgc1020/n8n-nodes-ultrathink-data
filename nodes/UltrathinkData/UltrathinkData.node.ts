@@ -9,7 +9,7 @@ export class UltrathinkData implements INodeType {
 		version: 1,
 		subtitle: '={{$parameter["operation"]}}',
 		description:
-			'Sub-second pure-HTTP intelligence APIs: Direct ATS Jobs, SEO + llms.txt GEO Audits, B2B Enrichment, News, App Store Reviews, Podcasts, Shopify, Substack, SEC Form 4 & Biotech Catalysts.',
+			'15 pure-HTTP intelligence & compliance APIs: SEO + llms.txt GEO Audits, Direct ATS Jobs, B2B Domain Enrichment, Google News, App Store Reviews, Podcast Leads, Shopify Catalogs, Substack, SEC Form 4 Buys, Biotech Catalysts, Google UCP & A2A Audits, Brand-vs-Brand UCP Compare, US/UK 10-Digit HTS Duty Calc, EU BFSG Statements & Global GTIN Recalls.',
 		defaults: {
 			name: 'Ultrathink Data',
 		},
@@ -72,7 +72,7 @@ export class UltrathinkData implements INodeType {
 							request: {
 								method: 'GET',
 								url: '/v1/enrich-domain',
-								qs: { domains: '={{$parameter["domains"]}}', max_pages: '={{$parameter["maxPages"]}}' },
+								qs: { domains: '={{$parameter["domains"]}}' },
 							},
 						},
 					},
@@ -232,7 +232,12 @@ export class UltrathinkData implements INodeType {
 							request: {
 								method: 'GET',
 								url: '/v1/global-recalls',
-								qs: { q: '={{$parameter["query"]}}', limit: '={{$parameter["limit"]}}' },
+								qs: {
+									q: '={{$parameter["query"]}}',
+									gtin: '={{$parameter["gtin"]}}',
+									source: '={{$parameter["source"]}}',
+									limit: '={{$parameter["limit"]}}',
+								},
 							},
 						},
 					},
@@ -267,19 +272,41 @@ export class UltrathinkData implements INodeType {
 				displayOptions: { show: { operation: ['enrichDomain'] } },
 			},
 			{
-				displayName: 'Max Pages per Domain',
-				name: 'maxPages',
-				type: 'number',
-				default: 3,
-				typeOptions: { minValue: 1, maxValue: 6 },
-				displayOptions: { show: { operation: ['enrichDomain'] } },
-			},
-			{
 				displayName: 'Query / Keyword / Condition',
 				name: 'query',
 				type: 'string',
-				default: 'AI agents',
-				displayOptions: { show: { operation: ['googleNews', 'podcastLeads', 'biotechCatalysts'] } },
+				default: '',
+				placeholder: 'e.g. NVIDIA, SaaS founders, oncology, charger',
+				description:
+					'Search query, topic, clinical condition, or recall keyword (leave blank on Global Recalls to fetch latest or filter strictly by GTIN).',
+				displayOptions: {
+					show: {
+						operation: ['googleNews', 'podcastLeads', 'biotechCatalysts', 'globalRecalls'],
+					},
+				},
+			},
+			{
+				displayName: 'GTIN / EAN Barcode (Optional)',
+				name: 'gtin',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. 3250390000000',
+				description: 'Optional 8-14 digit GTIN/EAN barcode to match product safety recalls.',
+				displayOptions: { show: { operation: ['globalRecalls'] } },
+			},
+			{
+				displayName: 'Recall Registry Source',
+				name: 'source',
+				type: 'options',
+				default: 'ALL',
+				description: 'Product safety recall registry to query.',
+				options: [
+					{ name: 'All Registries (FR + US + EU)', value: 'ALL' },
+					{ name: 'France RappelConso (FR)', value: 'FR' },
+					{ name: 'US CPSC SaferProducts (US)', value: 'US' },
+					{ name: 'EU RASFF Safety Gate (EU)', value: 'EU' },
+				],
+				displayOptions: { show: { operation: ['globalRecalls'] } },
 			},
 			{
 				displayName: 'Time Window',
