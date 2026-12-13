@@ -9,7 +9,7 @@ export class UltrathinkData implements INodeType {
 		version: 1,
 		subtitle: '={{$parameter["operation"]}}',
 		description:
-			'15 pure-HTTP intelligence & compliance APIs: SEO + llms.txt GEO Audits, Direct ATS Jobs, B2B Domain Enrichment, Google News, App Store Reviews, Podcast Leads, Shopify Catalogs, Substack, SEC Form 4 Buys, Biotech Catalysts, Google UCP & A2A Audits, Brand-vs-Brand UCP Compare, US/UK 10-Digit HTS Duty Calc, EU BFSG Statements & Global GTIN Recalls.',
+			'Check storefronts, compare commerce signals and retrieve public records from EuroCompliance Studio.',
 		defaults: {
 			name: 'Ultrathink Data',
 		},
@@ -23,6 +23,8 @@ export class UltrathinkData implements INodeType {
 			},
 		],
 		requestDefaults: {
+			timeout: 30000,
+			disableFollowRedirect: true,
 			baseURL: '={{$credentials.baseUrl}}',
 			headers: {
 				Accept: 'application/json',
@@ -36,6 +38,41 @@ export class UltrathinkData implements INodeType {
 				noDataExpression: true,
 				default: 'seoGeoAudit',
 				options: [
+					{
+						name: 'Check EU Website Signals',
+						value: 'euSiteCompliance',
+						action: 'Inspect accessibility and privacy signals for manual review',
+						routing: {
+							request: {
+								method: 'GET',
+								url: '/v1/eu-site-compliance',
+								qs: { url: '={{$parameter["targetUrl"]}}' },
+							},
+						},
+					},
+					{
+						name: 'Get the UCP Benchmark',
+						value: 'ucpLeaderboard',
+						action: 'Fetch the stored commerce readiness benchmark and its metadata',
+						routing: { request: { method: 'GET', url: '/v1/ucp-leaderboard' } },
+					},
+					{
+						name: 'Search Public Procurement Notices',
+						value: 'euTedTenders',
+						action: 'Find European procurement notices by keyword and country',
+						routing: {
+							request: {
+								method: 'GET',
+								url: '/v1/eu-ted-tenders',
+								qs: {
+									keyword: '={{$parameter["tenderKeyword"]}}',
+									countries: '={{$parameter["tenderCountries"]}}',
+									days: '={{$parameter["daysBack"]}}',
+									limit: '={{$parameter["limit"]}}',
+								},
+							},
+						},
+					},
 					{
 						name: 'Audit Technical SEO & AI-Search (llms.txt / GEO)',
 						value: 'seoGeoAudit',
@@ -108,9 +145,9 @@ export class UltrathinkData implements INodeType {
 						},
 					},
 					{
-						name: 'Find Podcast Host Booking Emails & Transcripts',
+						name: 'Search Podcast Feeds',
 						value: 'podcastLeads',
-						action: 'Find niche podcasts with verified host emails',
+						action: 'Find podcast feeds by topic',
 						routing: {
 							request: {
 								method: 'GET',
@@ -120,9 +157,9 @@ export class UltrathinkData implements INodeType {
 						},
 					},
 					{
-						name: 'Extract Shopify Catalog & Installed App Stack',
+						name: 'Get Shopify Product Catalog',
 						value: 'shopifyCatalog',
-						action: 'Extract Shopify products, discounts and apps',
+						action: 'Fetch public Shopify products, prices and availability',
 						routing: {
 							request: {
 								method: 'GET',
@@ -209,7 +246,7 @@ export class UltrathinkData implements INodeType {
 						},
 					},
 					{
-						name: 'Generate EU EAA / German BFSG Accessibility Statement',
+						name: 'Draft an Accessibility Statement',
 						value: 'bfsgStatement',
 						action: 'Scan a URL and draft localized DE/EN/FR/ES BFSG accessibility statement',
 						routing: {
@@ -220,14 +257,15 @@ export class UltrathinkData implements INodeType {
 									url: '={{$parameter["targetUrl"]}}',
 									company: '={{$parameter["companyName"]}}',
 									lang: '={{$parameter["lang"]}}',
+									email: '={{$parameter["contactEmail"]}}',
 								},
 							},
 						},
 					},
 					{
-						name: 'Check Global GTIN Product Safety Recalls (FR/US/EU)',
+						name: 'Search Product Recall Notices',
 						value: 'globalRecalls',
-						action: 'Screen products/GTINs against FR RappelConso, US CPSC & EU RASFF',
+						action: 'Find candidate notices for manual review',
 						routing: {
 							request: {
 								method: 'GET',
@@ -242,6 +280,31 @@ export class UltrathinkData implements INodeType {
 						},
 					},
 				],
+			},
+			{
+				displayName: 'Notice Keyword',
+				name: 'tenderKeyword',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. solar',
+				displayOptions: { show: { operation: ['euTedTenders'] } },
+			},
+			{
+				displayName: 'Country Codes',
+				name: 'tenderCountries',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. DEU,FRA',
+				description: 'Use three-letter buyer country codes, separated by commas. Leave empty for all available countries.',
+				displayOptions: { show: { operation: ['euTedTenders'] } },
+			},
+			{
+				displayName: 'Days Back',
+				name: 'daysBack',
+				type: 'number',
+				default: 14,
+				typeOptions: { minValue: 1, maxValue: 90, numberPrecision: 0 },
+				displayOptions: { show: { operation: ['euTedTenders'] } },
 			},
 			{
 				displayName: 'URLs (Comma-Separated)',
@@ -278,7 +341,7 @@ export class UltrathinkData implements INodeType {
 				default: '',
 				placeholder: 'e.g. NVIDIA, SaaS founders, oncology, charger',
 				description:
-					'Search query, topic, clinical condition, or recall keyword (leave blank on Global Recalls to fetch latest or filter strictly by GTIN).',
+					'Search query, topic, clinical condition, or recall keyword (leave blank to request the latest recall notices or search France by barcode).',
 				displayOptions: {
 					show: {
 						operation: ['googleNews', 'podcastLeads', 'biotechCatalysts', 'globalRecalls'],
@@ -291,7 +354,7 @@ export class UltrathinkData implements INodeType {
 				type: 'string',
 				default: '',
 				placeholder: 'e.g. 3250390000000',
-				description: 'Optional 8-14 digit GTIN/EAN barcode to match product safety recalls.',
+				description: 'Use text to preserve leading zeros. Select France for barcode lookups. Other registries cannot establish a GTIN match. A missing result does not establish product safety.',
 				displayOptions: { show: { operation: ['globalRecalls'] } },
 			},
 			{
@@ -304,7 +367,7 @@ export class UltrathinkData implements INodeType {
 					{ name: 'All Registries (FR + US + EU)', value: 'ALL' },
 					{ name: 'France RappelConso (FR)', value: 'FR' },
 					{ name: 'US CPSC SaferProducts (US)', value: 'US' },
-					{ name: 'EU RASFF Safety Gate (EU)', value: 'EU' },
+					{ name: 'EU RASFF (Keyword Only)', value: 'EU' },
 				],
 				displayOptions: { show: { operation: ['globalRecalls'] } },
 			},
@@ -355,7 +418,7 @@ export class UltrathinkData implements INodeType {
 				name: 'targetUrl',
 				type: 'string',
 				default: 'https://allbirds.com',
-				displayOptions: { show: { operation: ['ucpAudit', 'bfsgStatement'] } },
+				displayOptions: { show: { operation: ['ucpAudit', 'bfsgStatement', 'euSiteCompliance'] } },
 			},
 			{
 				displayName: 'Domain A (Compare)',
@@ -407,9 +470,24 @@ export class UltrathinkData implements INodeType {
 				displayOptions: { show: { operation: ['bfsgStatement'] } },
 			},
 			{
-				displayName: 'Language (en/de/fr/es)',
-				name: 'lang',
+				displayName: 'Public Contact Email',
+				name: 'contactEmail',
 				type: 'string',
+				default: '',
+				placeholder: 'accessibility@example.com',
+				description: 'Use a public address for the draft. An empty field leaves a placeholder to replace before publication.',
+				displayOptions: { show: { operation: ['bfsgStatement'] } },
+			},
+			{
+				displayName: 'Statement Language',
+				name: 'lang',
+				type: 'options',
+				options: [
+					{ name: 'English', value: 'en' },
+					{ name: 'French', value: 'fr' },
+					{ name: 'German', value: 'de' },
+					{ name: 'Spanish', value: 'es' },
+				],
 				default: 'de',
 				displayOptions: { show: { operation: ['bfsgStatement'] } },
 			},
@@ -418,7 +496,8 @@ export class UltrathinkData implements INodeType {
 				name: 'limit',
 				type: 'number',
 				default: 20,
-				typeOptions: { minValue: 1, maxValue: 100 },
+				typeOptions: { minValue: 1, maxValue: 100, numberPrecision: 0 },
+				description: 'The gateway caps podcasts at 15, newsletters at 30, filings at 40, jobs at 100 and other lists at 50.',
 				displayOptions: {
 					show: {
 						operation: [
@@ -430,6 +509,7 @@ export class UltrathinkData implements INodeType {
 							'secForm4Buys',
 							'biotechCatalysts',
 							'globalRecalls',
+							'euTedTenders',
 						],
 					},
 				},

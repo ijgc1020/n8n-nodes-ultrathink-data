@@ -1,7 +1,7 @@
 {
   "name": "n8n-nodes-ultrathink-data",
-  "version": "2.0.0",
-  "description": "n8n Community Node for Ultrathink Labs Pure-HTTP Edge APIs: Google UCP & A2A Audits, Brand-vs-Brand UCP Compare, US/UK 10-Digit HTS Duty Calc, EU BFSG Statements, Global GTIN Recalls, Direct ATS Jobs, SEO + llms.txt GEO Audit, B2B Enrichment, Shopify, SEC Form 4 & Biotech Catalysts.",
+  "version": "2.1.0",
+  "description": "Connect n8n to EuroCompliance Studio for store comparisons, product recalls, SEO, public tenders and draft accessibility statements.",
   "keywords": [
     "n8n-community-node-package",
     "n8n",
@@ -27,7 +27,8 @@
   "main": "index.js",
   "scripts": {
     "build": "tsc && node -e \"const fs=require('fs'); fs.copyFileSync('nodes/UltrathinkData/ultrathink.svg','dist/nodes/UltrathinkData/ultrathink.svg'); fs.copyFileSync('nodes/UltrathinkData/UltrathinkData.node.json','dist/nodes/UltrathinkData/UltrathinkData.node.json');\"",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm test",
+    "test": "npm run build && node --test test/contracts.test.cjs"
   },
   "files": [
     "dist"

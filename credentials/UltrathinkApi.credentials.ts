@@ -1,5 +1,5 @@
 import type {
-	IAuthenticateGeneric,
+	IAuthenticate,
 	ICredentialTestRequest,
 	ICredentialType,
 	INodeProperties,
@@ -17,7 +17,7 @@ export class UltrathinkApi implements ICredentialType {
 			type: 'string',
 			default: 'https://api.eurocompliancestudio.com',
 			placeholder: 'https://api.eurocompliancestudio.com',
-			description: 'Base URL of your Ultrathink Labs API Gateway (self-hosted or managed).',
+			description: 'Use the final HTTPS URL of your managed or self-hosted gateway. HTTP and redirects are blocked.',
 			required: true,
 		},
 		{
@@ -32,13 +32,37 @@ export class UltrathinkApi implements ICredentialType {
 		},
 	];
 
-	authenticate: IAuthenticateGeneric = {
-		type: 'generic',
-		properties: {
-			headers: {
-				'X-API-Key': '={{$credentials.apiKey}}',
-			},
-		},
+	authenticate: IAuthenticate = async (credentials, request) => {
+		// Resolve both the configured URL and the effective destination. This hook
+		// runs for direct operations and for the credential check.
+		let gateway: URL;
+		let destination: URL;
+		try {
+			gateway = new URL(String(credentials.baseUrl));
+			const base = request.baseURL ? new URL(request.baseURL) : gateway;
+			const path = request.url || (request as { uri?: string }).uri;
+			if (!path || base.origin !== gateway.origin || base.username || base.password) {
+				throw new Error();
+			}
+			destination = new URL(path, base);
+		} catch {
+			throw new Error('Check the gateway URL. Use the final HTTPS address.');
+		}
+		if (
+			gateway.protocol !== 'https:' || gateway.username || gateway.password ||
+			gateway.search || gateway.hash || destination.origin !== gateway.origin ||
+			destination.protocol !== 'https:' || destination.username || destination.password
+		) {
+			throw new Error('Use the configured HTTPS gateway origin for every request.');
+		}
+		return {
+			...request,
+			baseURL: request.baseURL || gateway.href,
+			disableFollowRedirect: true,
+			sendCredentialsOnCrossOriginRedirect: false,
+			skipSslCertificateValidation: false,
+			headers: { ...request.headers, 'X-API-Key': credentials.apiKey },
+		};
 	};
 
 	test: ICredentialTestRequest = {
@@ -46,6 +70,19 @@ export class UltrathinkApi implements ICredentialType {
 			baseURL: '={{$credentials.baseUrl}}',
 			url: '/v1/auth-check',
 			method: 'GET',
+			timeout: 10000,
+			disableFollowRedirect: true,
 		},
+		// The gateway can return 200 with valid=false for a rejected key.
+		rules: [
+			{
+				type: 'responseSuccessBody',
+				properties: {
+					key: 'valid',
+					value: false,
+					message: 'The gateway rejected this key. Use a direct Ultrathink key for this host.',
+				},
+			},
+		],
 	};
 }
