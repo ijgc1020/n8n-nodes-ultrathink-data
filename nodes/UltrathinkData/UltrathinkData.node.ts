@@ -181,9 +181,9 @@ export class UltrathinkData implements INodeType {
 						},
 					},
 					{
-						name: 'Fetch SEC Form 4 Executive Cash Purchases',
+						name: 'Review SEC Form 4 Code P Purchases',
 						value: 'secForm4Buys',
-						action: 'Fetch SEC Form 4 Code-P open-market cash buys',
+						action: 'Find reported purchases and review the original filing',
 						routing: {
 							request: {
 								method: 'GET',
@@ -229,9 +229,9 @@ export class UltrathinkData implements INodeType {
 						},
 					},
 					{
-						name: 'Calculate US/UK 10-Digit HTS & Section 301 Landed Duty',
+						name: 'Estimate US or UK Import Duty',
 						value: 'importDutyCalc',
-						action: 'Validate 10-digit HTS code and compute US/UK landed duty + MPF',
+						action: 'Estimate duty for a commodity code and declared value',
 						routing: {
 							request: {
 								method: 'GET',
@@ -341,7 +341,7 @@ export class UltrathinkData implements INodeType {
 				default: '',
 				placeholder: 'e.g. NVIDIA, SaaS founders, oncology, charger',
 				description:
-					'Search query, topic, clinical condition, or recall keyword (leave blank to request the latest recall notices or search France by barcode).',
+					'Enter a search term. Blank news and podcast searches use the gateway examples. For recalls, leave blank to request recent notices or search France by barcode.',
 				displayOptions: {
 					show: {
 						operation: ['googleNews', 'podcastLeads', 'biotechCatalysts', 'globalRecalls'],
@@ -407,10 +407,11 @@ export class UltrathinkData implements INodeType {
 				displayOptions: { show: { operation: ['substackPosts'] } },
 			},
 			{
-				displayName: 'Minimum Cash Purchase (USD)',
+				displayName: 'Minimum Purchase Value (USD)',
 				name: 'minUsd',
 				type: 'number',
 				default: 25000,
+				typeOptions: { minValue: 0, maxValue: 100_000_000, numberPrecision: 0 },
 				displayOptions: { show: { operation: ['secForm4Buys'] } },
 			},
 			{
@@ -446,6 +447,7 @@ export class UltrathinkData implements INodeType {
 				name: 'valueUsd',
 				type: 'number',
 				default: 3500,
+				typeOptions: { minValue: 0, numberPrecision: 2 },
 				displayOptions: { show: { operation: ['importDutyCalc'] } },
 			},
 			{

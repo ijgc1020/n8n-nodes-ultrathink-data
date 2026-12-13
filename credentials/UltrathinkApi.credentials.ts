@@ -27,12 +27,16 @@ export class UltrathinkApi implements ICredentialType {
 			typeOptions: { password: true },
 			default: '',
 			description:
-				'X-API-Key for https://api.eurocompliancestudio.com (or a self-hosted Ultrathink Gateway). RapidAPI subscribers should use RapidAPI\'s proxy base URL and X-RapidAPI-Key / X-RapidAPI-Host headers instead.',
+				'Enter the direct gateway key only. For RapidAPI, use a separate HTTP Request node with RapidAPI credentials.',
 			required: true,
 		},
 	];
 
 	authenticate: IAuthenticate = async (credentials, request) => {
+		const { apiKey } = credentials;
+		if (typeof apiKey !== 'string' || !/^[!-~]+$/.test(apiKey)) {
+			throw new Error('Enter a direct gateway API key without spaces or line breaks.');
+		}
 		// Resolve both the configured URL and the effective destination. This hook
 		// runs for direct operations and for the credential check.
 		let gateway: URL;
@@ -61,7 +65,7 @@ export class UltrathinkApi implements ICredentialType {
 			disableFollowRedirect: true,
 			sendCredentialsOnCrossOriginRedirect: false,
 			skipSslCertificateValidation: false,
-			headers: { ...request.headers, 'X-API-Key': credentials.apiKey },
+			headers: { ...request.headers, 'X-API-Key': apiKey },
 		};
 	};
 

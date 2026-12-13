@@ -28,10 +28,17 @@
   "scripts": {
     "build": "tsc && node -e \"const fs=require('fs'); fs.copyFileSync('nodes/UltrathinkData/ultrathink.svg','dist/nodes/UltrathinkData/ultrathink.svg'); fs.copyFileSync('nodes/UltrathinkData/UltrathinkData.node.json','dist/nodes/UltrathinkData/UltrathinkData.node.json');\"",
     "prepublishOnly": "npm test",
-    "test": "npm run build && node --test test/contracts.test.cjs"
+    "test": "npm run build && node --test test/contracts.test.cjs test/packed.test.cjs",
+    "prepack": "npm run build"
   },
   "files": [
-    "dist"
+    "index.js",
+    "dist/credentials/UltrathinkApi.credentials.js",
+    "dist/credentials/UltrathinkApi.credentials.d.ts",
+    "dist/nodes/UltrathinkData/UltrathinkData.node.js",
+    "dist/nodes/UltrathinkData/UltrathinkData.node.d.ts",
+    "dist/nodes/UltrathinkData/UltrathinkData.node.json",
+    "dist/nodes/UltrathinkData/ultrathink.svg"
   ],
   "n8n": {
     "n8nNodesApiVersion": 1,

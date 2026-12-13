@@ -1,2 +1,6 @@
-// Entrypoint barrel for n8n-nodes-ultrathink-data (nodes & credentials loaded via package.json "n8n" field)
-module.exports = {};
+'use strict';
+
+const { UltrathinkData } = require('./dist/nodes/UltrathinkData/UltrathinkData.node.js');
+const { UltrathinkApi } = require('./dist/credentials/UltrathinkApi.credentials.js');
+
+module.exports = { UltrathinkData, UltrathinkApi };

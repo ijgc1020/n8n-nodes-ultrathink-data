@@ -60,19 +60,50 @@ for (const [id, request] of requests) test(id + ' sends only displayed fields to
 
 test('public request parameters match the expected gateway names', () => {
   const expected = {
-    euTedTenders: ['countries', 'days', 'keyword', 'limit'],
-    euSiteCompliance: ['url'],
-    ucpLeaderboard: [],
-    ucpCompare: ['a', 'b'],
-    shopifyCatalog: ['limit', 'stores'],
-    globalRecalls: ['gtin', 'limit', 'q', 'source'],
-    bfsgStatement: ['company', 'email', 'lang', 'url'],
+    euTedTenders: ['eu-ted-tenders', 'countries', 'days', 'keyword', 'limit'],
+    euSiteCompliance: ['eu-site-compliance', 'url'],
+    ucpLeaderboard: ['ucp-leaderboard'],
+    ucpCompare: ['ucp-compare', 'a', 'b'],
+    shopifyCatalog: ['shopify-catalog', 'limit', 'stores'],
+    globalRecalls: ['global-recalls', 'gtin', 'limit', 'q', 'source'],
+    bfsgStatement: ['bfsg-statement', 'company', 'email', 'lang', 'url'],
+    seoGeoAudit: ['seo-geo-audit', 'urls'],
+    atsJobs: ['ats-jobs', 'companies', 'keywords', 'limit'],
+    enrichDomain: ['enrich-domain', 'domains'],
+    googleNews: ['google-news', 'limit', 'q', 'when'],
+    appStoreReviews: ['appstore-reviews', 'app_ids', 'countries'],
+    podcastLeads: ['podcast-leads', 'keywords', 'limit'],
+    substackPosts: ['substack-posts', 'limit', 'publications'],
+    secForm4Buys: ['sec-form4-buys', 'filings', 'min_usd'],
+    biotechCatalysts: ['biotech-catalysts', 'condition', 'limit'],
+    ucpAudit: ['ucp-audit', 'url'],
+    importDutyCalc: ['import-duty-calc', 'dest', 'hts', 'origin', 'value_usd'],
   };
-  for (const [op, keys] of Object.entries(expected)) {
+  assert.equal(Object.keys(expected).length, requests.size);
+  for (const [op, [endpoint, ...keys]] of Object.entries(expected)) {
+    assert.equal(requests.get(op).url, '/v1/' + endpoint, op);
     assert.deepEqual(Object.keys(requests.get(op).qs || {}).sort(), keys, op);
   }
 });
 
+test('each numeric field has a valid range and representable default', () => {
+  for (const field of fields.filter(field => field.type === 'number')) {
+    const { minValue, maxValue = Infinity, numberPrecision } = field.typeOptions;
+    assert.ok(minValue >= 0 && minValue <= field.default && field.default <= maxValue, field.name);
+    assert.equal(Number(field.default.toFixed(numberPrecision)), field.default, field.name);
+  }
+});
+
+test('missing or malformed credentials fail before sending a request', async () => {
+  for (const apiKey of [undefined, null, 1234, '', ' ', 'bad key', 'bad\r\nkey', 'bad\x00key', 'bad\n']) {
+    const auth = { baseUrl: 'https://gateway.example', apiKey };
+    const request = { url: '/v1/auth-check', headers: {} };
+    await assert.rejects(credential.authenticate(auth, request), {
+      message: 'Enter a direct gateway API key without spaces or line breaks.',
+    });
+    assert.deepEqual(request.headers, {});
+  }
+});
 
 test('the authentication hook checks the effective target before attaching a key', async () => {
   const auth = { baseUrl: 'https://gateway.example:8443/proxy', apiKey: 'fixture-value' };

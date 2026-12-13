@@ -2,12 +2,34 @@
 
 Run store checks, look up public notices and compare web results in a workflow. Version 2.1 adds public tenders, EU website signals and the UCP benchmark. Existing operation IDs and the gateway response shape are preserved.
 
+## Install on self-hosted n8n
+
+While public npm publication is pending, use the packaged build from [GitHub Releases](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/releases/tag/v2.1.0). This method requires control of the n8n host and permission to install community nodes.
+
+1. Download **n8n-nodes-ultrathink-data-2.1.0.tgz** and **SHA256SUMS.txt** from the release assets. Verify the archive digest before installation. The automatic source archives lack the compiled node.
+2. As the account that runs n8n, place the file in the persistent nodes directory. For the [default installation](https://docs.n8n.io/integrations/community-nodes/installation/manual-install/), use the commands below. Adjust the download path and user folder for your host.
+3. Restart n8n and any workers with the same package installed. Search the node picker for **Ultrathink Data Intelligence**.
+
+```sh
+(
+  set -e
+  cd ~/Downloads
+  sha256sum -c SHA256SUMS.txt
+  mkdir -p ~/.n8n/nodes/releases
+  cp n8n-nodes-ultrathink-data-2.1.0.tgz ~/.n8n/nodes/releases/
+  cd ~/.n8n/nodes
+  npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps ./releases/n8n-nodes-ultrathink-data-2.1.0.tgz
+)
+```
+
+Keep the archive at that path for reinstalls. The host supplies `n8n-workflow`. This package has no runtime dependencies of its own.
+
 ## Try a store comparison
 
-1. Install `n8n-nodes-ultrathink-data` in an n8n environment that permits community nodes. For development, build the source below and load the package in a local test instance.
-2. Connect a **Manual Trigger** to **Ultrathink Data Intelligence**. Select **Compare Two Brands Head-to-Head on Google UCP & GEO**.
-3. Select your gateway credential. Enter the two public domains without URL paths. Run the node.
-4. Inspect `data[0].summary` and `data[0].domain_a`. To branch on a result, first check that the row exists and has no error. A missing response is not a zero score.
+1. Connect a **Manual Trigger** to **Ultrathink Data Intelligence**. Select **Compare Two Brands Head-to-Head on Google UCP & GEO**.
+2. Select your gateway credential. Enter the two public domains without URL paths. Run the node.
+3. Check `data[0]` before branching. Route missing rows, `error`, `partial: true` or a missing `winner` to review or retry. An incomplete response can have a null score margin.
+4. For a complete response, inspect `summary`, `domain_a`, `domain_b` and `score_margin`. The `winner` field names the higher-scoring domain or returns `tie`.
 
 ## Authentication
 
@@ -35,7 +57,7 @@ Subscriptions through [RapidAPI](https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrath
 | Read app reviews | `appStoreReviews` | App IDs and country codes |
 | Find podcast feeds | `podcastLeads` | Topic keywords |
 | Retrieve publication posts | `substackPosts` | Public newsletter URLs |
-| Review filings | `secForm4Buys` | Purchase threshold and filing limit |
+| Review filings | `secForm4Buys` | Purchase threshold and filing limit. [Code P](https://www.sec.gov/edgar/searchedgar/ownershipformcodes.html) can include private purchases |
 | Search trial records | `biotechCatalysts` | Condition and result limit |
 
 All 18 operations use GET. Query parameters can appear in service logs. Use public inputs only. The service may return an empty `data` array or an item with `error`. For lists, use **Split Out** on `data` after checking the response. Treat drafts, estimates and recall matches as review aids.
@@ -44,4 +66,12 @@ All 18 operations use GET. Query parameters can appear in service logs. Use publ
 
 ## Development
 
-Use Node.js 20.15 or later. Run `npm install`, `npm test`, then `npm pack`. Tests compile the node, load the distribution, and check routing, credential rules and operation inputs offline. There are no bundled runtime dependencies. Publication and store review are separate steps.
+Use Node.js 22 or later for release checks. From a clean checkout, run
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm test
+npm pack
+```
+
+The lockfile pins the compiler and development types. The tests check all 18 routes, credential handling and the exact archive contents. They also install the tarball into a temporary offline project and load both the node and its credential without a gateway key. `npm pack` builds the distribution before packaging.
