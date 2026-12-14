@@ -26,6 +26,19 @@ function npm(cwd, ...args) {
   });
 }
 
+test('installation instructions identify the published package, pinned version and matching release', () => {
+  const text = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const id = pkg.name + '@' + pkg.version;
+  assert.ok(text.includes('https://www.npmjs.com/package/' + pkg.name));
+  assert.ok(text.includes('https://github.com/ijgc1020/' + pkg.name + '/releases/tag/v' + pkg.version));
+  assert.ok(text.includes('npm install') && text.includes('--save-exact ' + id));
+  assert.ok(text.includes('Community nodes') && text.includes(pkg.name + '-' + pkg.version + '.tgz'));
+  assert.doesNotMatch(text, /publication is pending/i);
+  for (const hit of text.matchAll(/n8n-nodes-ultrathink-data[@-](\d+\.\d+\.\d+)/g)) {
+    assert.equal(hit[1], pkg.version, 'installation guide points to a different package version');
+  }
+});
+
 test('lockfile pins public registry tarballs with integrity hashes', () => {
   const lock = require('../package-lock.json');
   assert.equal(lock.lockfileVersion, 3);

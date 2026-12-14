@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-ultrathink-data",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Connect n8n to EuroCompliance Studio for store comparisons, product recalls, SEO, public tenders and draft accessibility statements.",
   "keywords": [
     "n8n-community-node-package",

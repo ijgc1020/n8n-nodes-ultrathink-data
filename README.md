@@ -4,9 +4,24 @@ Run store checks, look up public notices and compare web results in a workflow. 
 
 ## Install on self-hosted n8n
 
-While public npm publication is pending, use the packaged build from [GitHub Releases](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/releases/tag/v2.1.0). This method requires control of the n8n host and permission to install community nodes.
+**[n8n-nodes-ultrathink-data](https://www.npmjs.com/package/n8n-nodes-ultrathink-data)** is available on npm. For the tested version, use `n8n-nodes-ultrathink-data@2.1.1`.
 
-1. Download **n8n-nodes-ultrathink-data-2.1.0.tgz** and **SHA256SUMS.txt** from the release assets. Verify the archive digest before installation. The automatic source archives lack the compiled node.
+1. As an instance owner or admin, open **Instance settings → Community nodes → Install**.
+2. Enter `n8n-nodes-ultrathink-data@2.1.1`. Review the [community node permissions and risks](https://docs.n8n.io/integrations/community-nodes/risks/) before installing.
+3. Search for **Ultrathink Data Intelligence** in the node picker. Add an **Ultrathink Labs Data API** credential, then try the [store comparison](#try-a-store-comparison).
+
+For a [manual installation](https://docs.n8n.io/integrations/community-nodes/installation/manual-install/) with the default user folder, run these commands as the account that runs n8n. Restart n8n and its workers after installing the same version on every host.
+
+```sh
+mkdir -p ~/.n8n/nodes
+cd ~/.n8n/nodes && npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps --save-exact n8n-nodes-ultrathink-data@2.1.1
+```
+
+### Install from a verified archive
+
+If you use pre-downloaded packages, get the compiled archive from [GitHub Releases](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/releases/tag/v2.1.1). Choose one installation method per host.
+
+1. Download **n8n-nodes-ultrathink-data-2.1.1.tgz** and **SHA256SUMS.txt** from the release assets. Verify the archive digest before installation. The automatic source archives lack the compiled node.
 2. As the account that runs n8n, place the file in the persistent nodes directory. For the [default installation](https://docs.n8n.io/integrations/community-nodes/installation/manual-install/), use the commands below. Adjust the download path and user folder for your host.
 3. Restart n8n and any workers with the same package installed. Search the node picker for **Ultrathink Data Intelligence**.
 
@@ -16,13 +31,13 @@ While public npm publication is pending, use the packaged build from [GitHub Rel
   cd ~/Downloads
   sha256sum -c SHA256SUMS.txt
   mkdir -p ~/.n8n/nodes/releases
-  cp n8n-nodes-ultrathink-data-2.1.0.tgz ~/.n8n/nodes/releases/
+  cp n8n-nodes-ultrathink-data-2.1.1.tgz ~/.n8n/nodes/releases/
   cd ~/.n8n/nodes
-  npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps ./releases/n8n-nodes-ultrathink-data-2.1.0.tgz
+  npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps ./releases/n8n-nodes-ultrathink-data-2.1.1.tgz
 )
 ```
 
-Keep the archive at that path for reinstalls. The host supplies `n8n-workflow`. This package has no runtime dependencies of its own.
+Keep the archive at that path for reinstalls. The host supplies `n8n-workflow`. This package has no runtime dependencies of its own. Manual installs use `--legacy-peer-deps` to avoid pulling in a second workflow engine. Use the Node.js version supported by your n8n host.
 
 ## Try a store comparison
 
