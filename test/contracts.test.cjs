@@ -50,7 +50,11 @@ for (const [id, request] of requests) test(id + ' sends only displayed fields to
   assert.equal(request.method, 'GET');
   assert.match(request.url, /^\/v1\/[a-z0-9-]+$/);
   const visible = fields.filter(field => field.displayOptions.show.operation.includes(id));
-  const params = Object.values(request.qs || {}).map(value => {
+  const params = Object.entries(request.qs || {}).map(([key, value]) => {
+    if (id === 'secForm4Buys' && key === 'filings') {
+      assert.equal(value, '={{Math.min(40, $parameter["limit"])}}');
+      return 'limit';
+    }
     const match = value.match(/^=\{\{\$parameter\["(\w+)"\]\}\}$/);
     assert.ok(match, value);
     return match[1];

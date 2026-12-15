@@ -1,6 +1,6 @@
 # Ultrathink Data for n8n
 
-Start with a commerce benchmark, compare two stores or look up public tenders. Version 2.2.0 adds a public node alongside the existing gateway node. Both offer the same 18 operations.
+Start with a commerce benchmark, compare two stores or look up public tenders. Both nodes offer the same 18 operations. Version 2.2.1 caps SEC scans at 40 filings, including in saved workflows with a higher limit.
 
 | Choose this node | Where it sends requests | Setup |
 | --- | --- | --- |
@@ -14,14 +14,22 @@ The public node sends GET requests to the hosted gateway. Enter public data only
 Install **[n8n-nodes-ultrathink-data](https://www.npmjs.com/package/n8n-nodes-ultrathink-data)** from npm. If you run n8n in queue mode, use [manual installation](#manual-installation) on each host.
 
 1. As an instance owner or admin, open **Instance settings → Community nodes → Install**.
-2. Enter `n8n-nodes-ultrathink-data@2.2.0`. Review the [community node permissions and risks](https://docs.n8n.io/integrations/community-nodes/risks/) before installing.
+2. Enter `n8n-nodes-ultrathink-data@2.2.1`. Review the [community node permissions and risks](https://docs.n8n.io/integrations/community-nodes/risks/) before installing.
 3. Search for **Ultrathink Public Data** in the node picker and [run the benchmark](#first-run-without-a-key).
 
 ## First run without a key
 
-1. Download and import the [manual benchmark workflow](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.2.0/examples/public-benchmark.json), or connect **Manual Trigger** to **Ultrathink Public Data** in a new workflow.
+1. Download and import the [manual benchmark workflow](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.2.1/examples/public-benchmark.json), or connect **Manual Trigger** to **Ultrathink Public Data** in a new workflow.
 2. Leave **Get the UCP Benchmark** selected and run the workflow manually. This reads a stored snapshot. It starts no schedule and runs no paid Actor.
-3. Open the output and compare `data[0].measured_at_utc` with the date you need. Check `data[0].brands_audited` against `data[0].rows.length`. The outer `count` counts snapshots, not stores. Each row includes `domain`, `score` and `has_ucp`.
+3. Open the output and compare `data[0].measured_at_utc` with the date you need. Check `data[0].brands_audited` against `data[0].rows.length`. The outer `count` counts snapshots.
+
+The benchmark is a dated sample of 100 selected brands, including EuroCompliance Studio. Check the top-level `partial` flag and `data[0].coverage` before comparing brands. Each `null` signal means that check was unavailable. See `row.unavailable` for details. A missing measurement is different from a negative result. Partial rows have a `null` score and no rank.
+
+To keep only scored brands, add **Edit Fields**, create an array named `ranked` with this expression, then use **Split Out** on `ranked`.
+
+```js
+{{ $json.data[0].rows.filter(row => row.partial === false && Number.isFinite(row.score)) }}
+```
 
 ## Manual installation
 
@@ -29,14 +37,14 @@ For a [manual installation](https://docs.n8n.io/integrations/community-nodes/ins
 
 ```sh
 mkdir -p ~/.n8n/nodes
-cd ~/.n8n/nodes && npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps --save-exact n8n-nodes-ultrathink-data@2.2.0
+cd ~/.n8n/nodes && npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps --save-exact n8n-nodes-ultrathink-data@2.2.1
 ```
 
 ### Install from a verified archive
 
-If you use pre-downloaded packages, get the compiled archive from [GitHub Releases](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/releases/tag/v2.2.0). Choose one installation method per host.
+If you use pre-downloaded packages, get the compiled archive from [GitHub Releases](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/releases/tag/v2.2.1). Choose one installation method per host.
 
-1. Download **n8n-nodes-ultrathink-data-2.2.0.tgz** and **SHA256SUMS.txt** from the release assets. Verify the archive digest before installation. The automatic source archives lack the compiled nodes.
+1. Download **n8n-nodes-ultrathink-data-2.2.1.tgz** and **SHA256SUMS.txt** from the release assets. Verify the archive digest before installation. The automatic source archives lack the compiled nodes.
 2. As the account that runs n8n, place the file in the persistent nodes directory. For the [default installation](https://docs.n8n.io/integrations/community-nodes/installation/manual-install/), use the commands below. Adjust the download path and user folder for your host.
 3. Restart n8n and any workers with the same package installed. Search the node picker for **Ultrathink Public Data** to run the benchmark or **Ultrathink Data Intelligence** to use your own gateway.
 
@@ -46,9 +54,9 @@ If you use pre-downloaded packages, get the compiled archive from [GitHub Releas
   cd ~/Downloads
   sha256sum -c SHA256SUMS.txt
   mkdir -p ~/.n8n/nodes/releases
-  cp n8n-nodes-ultrathink-data-2.2.0.tgz ~/.n8n/nodes/releases/
+  cp n8n-nodes-ultrathink-data-2.2.1.tgz ~/.n8n/nodes/releases/
   cd ~/.n8n/nodes
-  npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps ./releases/n8n-nodes-ultrathink-data-2.2.0.tgz
+  npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps ./releases/n8n-nodes-ultrathink-data-2.2.1.tgz
 )
 ```
 
@@ -89,7 +97,7 @@ Subscriptions through [RapidAPI](https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrath
 | Read app reviews | `appStoreReviews` | App IDs and country codes |
 | Find podcast feeds | `podcastLeads` | Topic keywords |
 | Retrieve publication posts | `substackPosts` | Public newsletter URLs |
-| Review filings | `secForm4Buys` | Purchase threshold and filing limit. [Code P](https://www.sec.gov/edgar/searchedgar/ownershipformcodes.html) can include private purchases |
+| Review filings | `secForm4Buys` | Minimum USD value and 1–40 filings to inspect, with 20 by default. Filtering may return fewer rows. [Code P](https://www.sec.gov/edgar/searchedgar/ownershipformcodes.html) can include private purchases |
 | Search trial records | `biotechCatalysts` | Condition and result limit |
 
 Check the response before forwarding any result. Route HTTP failures, empty `data`, `partial: true` or a row with `error` to review. For a list of results, use **Split Out** on `data`. The benchmark stores its rows one level deeper. Treat drafts, estimates and recall matches as review aids.

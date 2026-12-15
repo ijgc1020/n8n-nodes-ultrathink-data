@@ -188,7 +188,7 @@ export class UltrathinkData implements INodeType {
 							request: {
 								method: 'GET',
 								url: '/v1/sec-form4-buys',
-								qs: { filings: '={{$parameter["limit"]}}', min_usd: '={{$parameter["minUsd"]}}' },
+								qs: { filings: '={{Math.min(40, $parameter["limit"])}}', min_usd: '={{$parameter["minUsd"]}}' },
 							},
 						},
 					},
@@ -498,8 +498,18 @@ export class UltrathinkData implements INodeType {
 				name: 'limit',
 				type: 'number',
 				default: 20,
+				typeOptions: { minValue: 1, maxValue: 40, numberPrecision: 0 },
+				hint: 'Inspect 1–40 filings. Saved limits above 40 use 40.',
+				description: 'Number of distinct Form 4 or 4/A filings to scan. The purchase filter can return fewer matches.',
+				displayOptions: { show: { operation: ['secForm4Buys'] } },
+			},
+			{
+				displayName: 'Limit',
+				name: 'limit',
+				type: 'number',
+				default: 20,
 				typeOptions: { minValue: 1, maxValue: 100, numberPrecision: 0 },
-				description: 'The gateway caps podcasts at 15, newsletters at 30, filings at 40, jobs at 100 and other lists at 50.',
+				description: 'The gateway caps podcasts at 15, newsletters at 30, jobs at 100 and other lists at 50.',
 				displayOptions: {
 					show: {
 						operation: [
@@ -508,7 +518,6 @@ export class UltrathinkData implements INodeType {
 							'podcastLeads',
 							'shopifyCatalog',
 							'substackPosts',
-							'secForm4Buys',
 							'biotechCatalysts',
 							'globalRecalls',
 							'euTedTenders',

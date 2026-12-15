@@ -11,7 +11,7 @@ const custom = 'https://managed.example:8443/proxy';
 
 // Resolve defaults, field visibility and expressions with the host workflow library.
 // No HTTP calls or credential lookups are needed.
-function request(type, parameters = {}, input = {}, additionalKeys = {}) {
+function request(type, parameters = {}, input = {}, additionalKeys = {}, expression) {
   const node = {
     id: 'test', name: 'Check', type: pkg.name + '.' + type.description.name,
     typeVersion: 1, position: [0, 0], parameters,
@@ -24,7 +24,7 @@ function request(type, parameters = {}, input = {}, additionalKeys = {}) {
   const operation = properties.find((field) => field.name === 'operation');
   const selected = operation.options.find((option) => option.value === node.parameters.operation);
   const options = { ...requestDefaults, ...selected.routing.request };
-  return workflow.expression.getParameterValue(options, null, 0, 0, node.name, [{ json: input }], 'manual', additionalKeys);
+  return workflow.expression.getParameterValue(expression ?? options, null, 0, 0, node.name, [{ json: input }], 'manual', additionalKeys);
 }
 
 test('new public workflows start with a fixed benchmark and no credentials', () => {
@@ -68,6 +68,42 @@ test('input expressions supply domains without selecting a host or headers', () 
   assert.deepEqual(result.qs, { a: 'one.example', b: 'two.example' });
   assert.equal(result.baseURL, hosted);
   assert.deepEqual(result.headers, { Accept: 'application/json' });
+});
+
+test('the documented benchmark expression excludes unknowns but retains zero scores', () => {
+  const readme = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'README.md'), 'utf8');
+  const [filter] = readme.match(/\{\{ \$json\.data\[0\]\.rows\.filter[^\n]+/);
+  const measured = [{ score: 100, partial: false }, { score: 0, partial: false }];
+  const rows = [...measured, { score: null, partial: true }, { score: null, partial: false }, { score: 35, partial: true }];
+  const input = { partial: true, data: [{ partial: true, rows }] };
+  assert.deepEqual(request(publicNode, {}, input, {}, '=' + filter), measured);
+});
+
+test('the SEC limit is visible only for its operation and caps older saved workflows', () => {
+  for (const type of [publicNode, managedNode]) {
+    const limits = type.description.properties.filter(field => field.name === 'limit');
+    const shown = operation => limits.filter(field => field.displayOptions.show.operation.includes(operation));
+    const [field] = shown('secForm4Buys');
+    assert.equal(shown('secForm4Buys').length, 1);
+    assert.deepEqual(field.typeOptions, { minValue: 1, maxValue: 40, numberPrecision: 0 });
+    assert.equal(field.default, 20);
+    assert.match(field.hint, /1–40/);
+    const options = type === publicNode ? {} : { $credentials: { baseUrl: custom } };
+    const call = (params, input) => request(type, { operation: 'secForm4Buys', ...params }, input, options);
+    assert.deepEqual(call({}).qs, { filings: 20, min_usd: 25000 });
+    for (const limit of [1, 19, 40, 41, 100]) {
+      const result = call({ limit, minUsd: 0 });
+      assert.equal(result.url, '/v1/sec-form4-buys');
+      assert.deepEqual(result.qs, { filings: Math.min(limit, 40), min_usd: 0 });
+    }
+    assert.equal(call({ limit: '={{ $json.count }}' }, { count: 88 }).qs.filings, 40);
+    for (const name of limits.find(item => item !== field).displayOptions.show.operation) {
+      const fields = shown(name);
+      assert.equal(fields.length, 1);
+      assert.equal(fields[0].typeOptions.maxValue, 100);
+      assert.equal(request(type, { operation: name, limit: 99 }, {}, options).qs.limit, 99, name);
+    }
+  }
 });
 
 const operations = publicNode.description.properties[0].options;
