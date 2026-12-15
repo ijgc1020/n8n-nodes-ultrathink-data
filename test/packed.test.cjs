@@ -9,11 +9,13 @@ const pkg = require('../package.json');
 
 const root = path.resolve(__dirname, '..');
 const nodeBase = 'dist/nodes/UltrathinkData/UltrathinkData.node';
+const publicBase = 'dist/nodes/UltrathinkData/UltrathinkPublicData.node';
 const credentialBase = 'dist/credentials/UltrathinkApi.credentials';
 const expected = [
   'README.md', 'index.js', 'package.json',
   credentialBase + '.js', credentialBase + '.d.ts',
   nodeBase + '.js', nodeBase + '.d.ts', nodeBase + '.json',
+  publicBase + '.js', publicBase + '.d.ts', publicBase + '.json',
   'dist/nodes/UltrathinkData/ultrathink.svg',
 ].sort();
 
@@ -31,6 +33,7 @@ test('installation instructions identify the published package, pinned version a
   const id = pkg.name + '@' + pkg.version;
   assert.ok(text.includes('https://www.npmjs.com/package/' + pkg.name));
   assert.ok(text.includes('https://github.com/ijgc1020/' + pkg.name + '/releases/tag/v' + pkg.version));
+  assert.ok(text.includes(pkg.homepage + '/blob/v' + pkg.version + '/examples/public-benchmark.json'));
   assert.ok(text.includes('npm install') && text.includes('--save-exact ' + id));
   assert.ok(text.includes('Community nodes') && text.includes(pkg.name + '-' + pkg.version + '.tgz'));
   assert.doesNotMatch(text, /publication is pending/i);
@@ -56,7 +59,7 @@ test('lockfile pins public registry tarballs with integrity hashes', () => {
   }
 });
 
-test('the packed tarball installs offline and exposes both n8n constructors', (t) => {
+test('the packed tarball installs offline and registers both nodes and one credential', (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ultrathink-consumer-'));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 }));
 
@@ -75,9 +78,10 @@ test('the packed tarball installs offline and exposes both n8n constructors', (t
   assert.equal(fs.realpathSync(fromConsumer.resolve(pkg.name)), fs.realpathSync(path.join(installed, 'index.js')));
   const main = fromConsumer(pkg.name);
   const metadata = fromConsumer(pkg.name + '/package.json');
-  assert.deepEqual(metadata.n8n.nodes, [nodeBase + '.js']);
+  assert.deepEqual(metadata.n8n.nodes, [nodeBase + '.js', publicBase + '.js']);
   assert.deepEqual(metadata.n8n.credentials, [credentialBase + '.js']);
   assert.equal(main.UltrathinkData, fromConsumer(pkg.name + '/' + metadata.n8n.nodes[0]).UltrathinkData);
+  assert.equal(main.UltrathinkPublicData, fromConsumer(pkg.name + '/' + metadata.n8n.nodes[1]).UltrathinkPublicData);
   assert.equal(main.UltrathinkApi, fromConsumer(pkg.name + '/' + metadata.n8n.credentials[0]).UltrathinkApi);
   const node = new main.UltrathinkData().description;
   const credential = new main.UltrathinkApi();
@@ -86,6 +90,13 @@ test('the packed tarball installs offline and exposes both n8n constructors', (t
   assert.equal(credential.name, node.credentials[0].name);
   assert.equal(codex.node, pkg.name + '.' + node.name);
   assert.equal(node.icon, 'file:ultrathink.svg');
+  const publicNode = new main.UltrathinkPublicData().description;
+  assert.equal(publicNode.credentials, undefined);
+  assert.equal(publicNode.properties[0].default, 'ucpLeaderboard');
+  assert.equal(publicNode.icon, 'file:ultrathink.svg');
+  const publicCodex = fromConsumer(pkg.name + '/' + publicBase + '.json');
+  assert.equal(publicCodex.node, pkg.name + '.' + publicNode.name);
+  assert.ok(fs.readFileSync(path.join(installed, 'README.md'), 'utf8').includes(publicNode.displayName));
   for (const name of expected) {
     const contents = fs.readFileSync(path.join(installed, name));
     assert.ok(contents.length > 0, name);

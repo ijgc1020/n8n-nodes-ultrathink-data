@@ -1,0 +1,28 @@
+{
+  "name": "Review the Ultrathink commerce benchmark",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "6f68abda-d9ac-40bc-8579-17eb670a20eb",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "parameters": {}
+    },
+    {
+      "id": "355a6150-e02a-4642-9faa-2b0cb2864f50",
+      "name": "Ultrathink Public Data",
+      "type": "n8n-nodes-ultrathink-data.ultrathinkPublicData",
+      "typeVersion": 1,
+      "position": [270, 0],
+      "parameters": { "operation": "ucpLeaderboard" }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [[{ "node": "Ultrathink Public Data", "type": "main", "index": 0 }]]
+    }
+  }
+}

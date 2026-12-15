@@ -1,0 +1,12 @@
+{
+  "node": "n8n-nodes-ultrathink-data.ultrathinkPublicData",
+  "nodeVersion": "1.0",
+  "codexVersion": "1.0",
+  "categories": ["Data & Storage", "Marketing", "Sales", "Finance & Accounting"],
+  "resources": {
+    "primaryDocumentation": [
+      { "url": "https://github.com/ijgc1020/n8n-nodes-ultrathink-data#first-run-without-a-key" }
+    ]
+  },
+  "alias": ["UCP", "benchmark", "compare", "SEO", "tenders", "recalls", "Shopify", "SEC Form 4", "no key"]
+}

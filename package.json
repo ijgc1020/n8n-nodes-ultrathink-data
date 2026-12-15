@@ -1,7 +1,7 @@
 {
   "name": "n8n-nodes-ultrathink-data",
-  "version": "2.1.1",
-  "description": "Connect n8n to EuroCompliance Studio for store comparisons, product recalls, SEO, public tenders and draft accessibility statements.",
+  "version": "2.2.0",
+  "description": "Compare stores and check recalls, SEO, tenders and SEC filings in n8n. Start without a key or connect your own Ultrathink gateway.",
   "keywords": [
     "n8n-community-node-package",
     "n8n",
@@ -17,18 +17,21 @@
   ],
   "license": "MIT",
   "homepage": "https://github.com/ijgc1020/n8n-nodes-ultrathink-data",
+  "bugs": {
+    "url": "https://github.com/ijgc1020/n8n-nodes-ultrathink-data/issues"
+  },
   "author": {
     "name": "Ultrathink Labs"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/ijgc1020/n8n-nodes-ultrathink-data.git"
+    "url": "git+https://github.com/ijgc1020/n8n-nodes-ultrathink-data.git"
   },
   "main": "index.js",
   "scripts": {
-    "build": "tsc && node -e \"const fs=require('fs'); fs.copyFileSync('nodes/UltrathinkData/ultrathink.svg','dist/nodes/UltrathinkData/ultrathink.svg'); fs.copyFileSync('nodes/UltrathinkData/UltrathinkData.node.json','dist/nodes/UltrathinkData/UltrathinkData.node.json');\"",
+    "build": "tsc && node -e \"const fs=require('fs'); for (const name of ['ultrathink.svg','UltrathinkData.node.json','UltrathinkPublicData.node.json']) { const file='nodes/UltrathinkData/'+name; fs.copyFileSync(file,'dist/'+file); }\"",
     "prepublishOnly": "npm test",
-    "test": "npm run build && node --test test/contracts.test.cjs test/packed.test.cjs",
+    "test": "npm run build && node --test test/contracts.test.cjs test/public.test.cjs test/packed.test.cjs",
     "prepack": "npm run build"
   },
   "files": [
@@ -38,6 +41,9 @@
     "dist/nodes/UltrathinkData/UltrathinkData.node.js",
     "dist/nodes/UltrathinkData/UltrathinkData.node.d.ts",
     "dist/nodes/UltrathinkData/UltrathinkData.node.json",
+    "dist/nodes/UltrathinkData/UltrathinkPublicData.node.js",
+    "dist/nodes/UltrathinkData/UltrathinkPublicData.node.d.ts",
+    "dist/nodes/UltrathinkData/UltrathinkPublicData.node.json",
     "dist/nodes/UltrathinkData/ultrathink.svg"
   ],
   "n8n": {
@@ -46,7 +52,8 @@
       "dist/credentials/UltrathinkApi.credentials.js"
     ],
     "nodes": [
-      "dist/nodes/UltrathinkData/UltrathinkData.node.js"
+      "dist/nodes/UltrathinkData/UltrathinkData.node.js",
+      "dist/nodes/UltrathinkData/UltrathinkPublicData.node.js"
     ]
   },
   "dependencies": {},
