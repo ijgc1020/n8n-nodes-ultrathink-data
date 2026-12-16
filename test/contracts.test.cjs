@@ -52,7 +52,7 @@ for (const [id, request] of requests) test(id + ' sends only displayed fields to
   const visible = fields.filter(field => field.displayOptions.show.operation.includes(id));
   const params = Object.entries(request.qs || {}).map(([key, value]) => {
     if (id === 'secForm4Buys' && key === 'filings') {
-      assert.equal(value, '={{Math.min(40, $parameter["limit"])}}');
+      assert.equal(value, '={{Math.max(1, Math.min(40, Number($parameter["limit"]) || 20))}}');
       return 'limit';
     }
     const match = value.match(/^=\{\{\$parameter\["(\w+)"\]\}\}$/);

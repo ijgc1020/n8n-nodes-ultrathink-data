@@ -12,7 +12,7 @@ const nodeBase = 'dist/nodes/UltrathinkData/UltrathinkData.node';
 const publicBase = 'dist/nodes/UltrathinkData/UltrathinkPublicData.node';
 const credentialBase = 'dist/credentials/UltrathinkApi.credentials';
 const expected = [
-  'README.md', 'index.js', 'package.json',
+  'LICENSE', 'README.md', 'index.js', 'package.json',
   credentialBase + '.js', credentialBase + '.d.ts',
   nodeBase + '.js', nodeBase + '.d.ts', nodeBase + '.json',
   publicBase + '.js', publicBase + '.d.ts', publicBase + '.json',

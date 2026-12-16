@@ -188,7 +188,7 @@ export class UltrathinkData implements INodeType {
 							request: {
 								method: 'GET',
 								url: '/v1/sec-form4-buys',
-								qs: { filings: '={{Math.min(40, $parameter["limit"])}}', min_usd: '={{$parameter["minUsd"]}}' },
+								qs: { filings: '={{Math.max(1, Math.min(40, Number($parameter["limit"]) || 20))}}', min_usd: '={{$parameter["minUsd"]}}' },
 							},
 						},
 					},
