@@ -35,8 +35,14 @@ jobs:
         run: |
           mkdir assets
           npm pack --ignore-scripts --pack-destination assets
+          ver=$(node -p "const p=require('./package.json'); p.name+'@'+p.version")
           cd assets
-          npm publish --access public --dry-run --ignore-scripts ./*.tgz
+          tar -tzf ./*.tgz > /dev/null
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] || ! npm view "$ver" version >/dev/null 2>&1; then
+            npm publish --access public --dry-run --ignore-scripts ./*.tgz
+          else
+            echo "Skipping npm publish --dry-run on non-tag ref: $ver is already published on npm."
+          fi
           sha256sum *.tgz > SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
