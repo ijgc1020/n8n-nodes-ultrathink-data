@@ -40,32 +40,46 @@ export class UltrathinkApi implements ICredentialType {
 		// Resolve both the configured URL and the effective destination. This hook
 		// runs for direct operations and for the credential check.
 		let gateway: URL;
+		let base: URL;
 		let destination: URL;
+		let gatewayPrefix = '';
 		try {
 			gateway = new URL(String(credentials.baseUrl));
-			const base = request.baseURL ? new URL(request.baseURL) : gateway;
+			base = request.baseURL ? new URL(request.baseURL) : gateway;
+			gatewayPrefix = gateway.pathname.replace(/\/+$/, '');
+			const basePrefix = base.pathname.replace(/\/+$/, '');
 			const path = request.url || (request as { uri?: string }).uri;
-			if (!path || base.origin !== gateway.origin || base.username || base.password) {
+			if (!path || base.origin !== gateway.origin || basePrefix !== gatewayPrefix || base.username || base.password) {
 				throw new Error();
 			}
-			destination = new URL(path, base);
+			if (path.startsWith('/') && !path.startsWith('//')) {
+				const hasPrefix = Boolean(gatewayPrefix) && (
+					path === gatewayPrefix || path.startsWith(`${gatewayPrefix}/`) || path.startsWith(`${gatewayPrefix}?`)
+				);
+				const resolvedPath = gatewayPrefix && !hasPrefix ? `${gatewayPrefix}${path}` : path;
+				destination = new URL(resolvedPath, gateway.origin);
+			} else {
+				destination = new URL(path, base);
+			}
 		} catch {
 			throw new Error('Check the gateway URL. Use the final HTTPS address.');
 		}
 		if (
 			gateway.protocol !== 'https:' || gateway.username || gateway.password ||
-			gateway.search || gateway.hash || destination.origin !== gateway.origin ||
-			destination.protocol !== 'https:' || destination.username || destination.password
+			gateway.search || gateway.hash || base.search || base.hash || destination.origin !== gateway.origin ||
+			destination.protocol !== 'https:' || destination.username || destination.password ||
+			(gatewayPrefix && destination.pathname !== gatewayPrefix && !destination.pathname.startsWith(`${gatewayPrefix}/`))
 		) {
 			throw new Error('Use the configured HTTPS gateway origin for every request.');
 		}
 		return {
 			...request,
-			baseURL: request.baseURL || gateway.href,
+			baseURL: gateway.origin,
+			...(request.url ? { url: `${destination.pathname}${destination.search}` } : { uri: destination.href }),
 			disableFollowRedirect: true,
 			sendCredentialsOnCrossOriginRedirect: false,
 			skipSslCertificateValidation: false,
-			headers: { ...request.headers, 'X-API-Key': apiKey },
+			headers: { ...request.headers, 'X-API-Key': apiKey, 'X-Client': 'n8n-nodes-ultrathink-data' },
 		};
 	};
 

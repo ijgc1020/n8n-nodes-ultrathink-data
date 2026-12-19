@@ -97,12 +97,33 @@ test('the SEC limit is visible only for its operation and caps older saved workf
       assert.deepEqual(result.qs, { filings: Math.min(limit, 40), min_usd: 0 });
     }
     assert.equal(call({ limit: '={{ $json.count }}' }, { count: 88 }).qs.filings, 40);
+    for (const [raw, expected] of [[0, 20], [-5, 20], ['abc', 20], [15.7, 15], [99, 40]]) {
+      assert.equal(call({ limit: '={{ $json.count }}' }, { count: raw }).qs.filings, expected, String(raw));
+    }
     for (const name of limits.find(item => item !== field).displayOptions.show.operation) {
       const fields = shown(name);
       assert.equal(fields.length, 1);
       assert.equal(fields[0].typeOptions.maxValue, 100);
       assert.equal(request(type, { operation: name, limit: 99 }, {}, options).qs.limit, 99, name);
     }
+  }
+});
+
+test('importDutyCalc omits blank baseRatePct, supports zero rate and exposes UK scenario fields', () => {
+  for (const type of [publicNode, managedNode]) {
+    const options = type === publicNode ? {} : { $credentials: { baseUrl: custom } };
+    const call = (params, input) => request(type, { operation: 'importDutyCalc', ...params }, input, options);
+    assert.deepEqual(call({}).qs, {
+      hts: '8471.30.0100', value_usd: 3500, origin: 'CN', dest: 'US',
+      base_rate_pct: undefined, freight_usd: 0, qty: 10,
+    });
+    assert.equal(call({ baseRatePct: '   ' }).qs.base_rate_pct, undefined);
+    assert.equal(call({ baseRatePct: '0' }).qs.base_rate_pct, '0');
+    assert.equal(call({ baseRatePct: '={{ $json.rate }}' }, { rate: 0 }).qs.base_rate_pct, '0');
+    assert.deepEqual(
+      call({ destCountry: 'UK', valueUsd: 500, freightUsd: 75.5, qty: 25, baseRatePct: ' 4.5 ' }).qs,
+      { hts: '8471.30.0100', value_usd: 500, origin: 'CN', dest: 'UK', base_rate_pct: '4.5', freight_usd: 75.5, qty: 25 },
+    );
   }
 });
 
@@ -119,7 +140,11 @@ for (const { value: operation } of operations) {
     assert.deepEqual(anonymous, { ...managed, baseURL: hosted });
     assert.equal(anonymous.disableFollowRedirect, true);
     assert.deepEqual(anonymous.headers, { Accept: 'application/json' });
-    for (const value of Object.values(anonymous.qs || {})) {
+    for (const [key, value] of Object.entries(anonymous.qs || {})) {
+      if (operation === 'importDutyCalc' && key === 'base_rate_pct') {
+        assert.equal(value, undefined);
+        continue;
+      }
       assert.notEqual(value, undefined);
       assert.doesNotMatch(String(value), /\{\{|\$parameter/);
     }

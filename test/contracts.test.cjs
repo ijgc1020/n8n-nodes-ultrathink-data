@@ -52,8 +52,12 @@ for (const [id, request] of requests) test(id + ' sends only displayed fields to
   const visible = fields.filter(field => field.displayOptions.show.operation.includes(id));
   const params = Object.entries(request.qs || {}).map(([key, value]) => {
     if (id === 'secForm4Buys' && key === 'filings') {
-      assert.equal(value, '={{Math.max(1, Math.min(40, Number($parameter["limit"]) || 20))}}');
+      assert.equal(value, '={{Number.isFinite(Number($parameter["limit"])) && Number($parameter["limit"]) >= 1 ? Math.min(40, Math.floor(Number($parameter["limit"]))) : 20}}');
       return 'limit';
+    }
+    if (id === 'importDutyCalc' && key === 'base_rate_pct') {
+      assert.equal(value, '={{String($parameter["baseRatePct"] ?? "").trim() === "" ? undefined : String($parameter["baseRatePct"]).trim()}}');
+      return 'baseRatePct';
     }
     const match = value.match(/^=\{\{\$parameter\["(\w+)"\]\}\}$/);
     assert.ok(match, value);
@@ -81,13 +85,33 @@ test('public request parameters match the expected gateway names', () => {
     secForm4Buys: ['sec-form4-buys', 'filings', 'min_usd'],
     biotechCatalysts: ['biotech-catalysts', 'condition', 'limit'],
     ucpAudit: ['ucp-audit', 'url'],
-    importDutyCalc: ['import-duty-calc', 'dest', 'hts', 'origin', 'value_usd'],
+    importDutyCalc: ['import-duty-calc', 'base_rate_pct', 'dest', 'freight_usd', 'hts', 'origin', 'qty', 'value_usd'],
   };
   assert.equal(Object.keys(expected).length, requests.size);
   for (const [op, [endpoint, ...keys]] of Object.entries(expected)) {
     assert.equal(requests.get(op).url, '/v1/' + endpoint, op);
     assert.deepEqual(Object.keys(requests.get(op).qs || {}).sort(), keys, op);
   }
+});
+
+test('importDutyCalc enforces positive valueUsd, US/UK options and optional scenario fields', () => {
+  const dutyFields = new Map(
+    fields.filter(field => field.displayOptions.show.operation.includes('importDutyCalc')).map(field => [field.name, field]),
+  );
+  assert.equal(dutyFields.get('valueUsd').typeOptions.minValue, 0.01);
+  assert.equal(dutyFields.get('valueUsd').typeOptions.numberPrecision, 2);
+  assert.equal(dutyFields.get('destCountry').type, 'options');
+  assert.equal(dutyFields.get('destCountry').default, 'US');
+  assert.deepEqual(dutyFields.get('destCountry').options.map(opt => opt.value), ['US', 'UK']);
+  assert.equal(dutyFields.get('baseRatePct').type, 'string');
+  assert.equal(dutyFields.get('baseRatePct').default, '');
+  assert.equal(dutyFields.get('freightUsd').type, 'number');
+  assert.equal(dutyFields.get('freightUsd').default, 0);
+  assert.equal(dutyFields.get('freightUsd').typeOptions.minValue, 0);
+  assert.equal(dutyFields.get('qty').type, 'number');
+  assert.equal(dutyFields.get('qty').default, 10);
+  assert.equal(dutyFields.get('qty').typeOptions.minValue, 1);
+  assert.equal(dutyFields.get('qty').typeOptions.maxValue, 1000000);
 });
 
 test('each numeric field has a valid range and representable default', () => {
@@ -115,6 +139,8 @@ test('the authentication hook checks the effective target before attaching a key
     for (const target of [url, auth.baseUrl + url]) {
       const source = { url:target, baseURL:auth.baseUrl, headers:{ Accept:'application/json' } };
       const result = await credential.authenticate(auth,source);
+      assert.equal(result.baseURL, new URL(auth.baseUrl).origin);
+      assert.equal(result.url, '/proxy' + url);
       assert.equal(result.headers['X-API-Key'],auth.apiKey);
       assert.equal(result.headers.Accept,'application/json');
       assert.equal(result.disableFollowRedirect,true);
@@ -123,6 +149,12 @@ test('the authentication hook checks the effective target before attaching a key
       assert.ok(!('X-API-Key' in source.headers));
     }
   }
+  const normalized = await credential.authenticate(
+    { baseUrl: 'https://gateway.example', apiKey: 'fixture-value' },
+    { url: '/v1/auth-check', baseURL: 'https://GATEWAY.EXAMPLE:443', headers: {} },
+  );
+  assert.equal(normalized.baseURL, 'https://gateway.example');
+  assert.equal(normalized.url, '/v1/auth-check');
 });
 
 test('plaintext or mismatched hosts are rejected for both auth-check and data', async () => {
@@ -136,6 +168,10 @@ test('plaintext or mismatched hosts are rejected for both auth-check and data', 
       [good,good,'https://gateway.example:8443'+path],
       [good,'https://foreign.example',path],
       ['https://user@gateway.example',good,path],
+      ['https://gateway.example?token=1',good,path],
+      ['https://gateway.example#frag',good,path],
+      [good,'https://gateway.example?token=1',path],
+      [good,'https://gateway.example#frag',path],
       ['garbage',good,path],
       ['http://gateway.example',good,good+path],
     ]) {
