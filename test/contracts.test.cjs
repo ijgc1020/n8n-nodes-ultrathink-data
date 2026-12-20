@@ -142,6 +142,7 @@ test('the authentication hook checks the effective target before attaching a key
       assert.equal(result.baseURL, new URL(auth.baseUrl).origin);
       assert.equal(result.url, '/proxy' + url);
       assert.equal(result.headers['X-API-Key'],auth.apiKey);
+      assert.equal(result.headers['X-Client'],'n8n-nodes-ultrathink-data');
       assert.equal(result.headers.Accept,'application/json');
       assert.equal(result.disableFollowRedirect,true);
       assert.equal(result.sendCredentialsOnCrossOriginRedirect,false);
@@ -155,6 +156,20 @@ test('the authentication hook checks the effective target before attaching a key
   );
   assert.equal(normalized.baseURL, 'https://gateway.example');
   assert.equal(normalized.url, '/v1/auth-check');
+  assert.equal(normalized.headers['X-Client'], 'n8n-nodes-ultrathink-data');
+
+  // Reverse-proxy mounted at /v1 preserves mount prefix for /v1/* operations without double-prefixing already-prefixed paths
+  const v1Auth = { baseUrl: 'https://proxy.example/v1', apiKey: 'fixture-value' };
+  for (const target of ['/v1/auth-check', '/v1/v1/auth-check', 'https://proxy.example/v1/v1/auth-check']) {
+    const res = await credential.authenticate(v1Auth, { url: target, baseURL: v1Auth.baseUrl, headers: {} });
+    assert.equal(res.baseURL, 'https://proxy.example');
+    assert.equal(res.url, '/v1/v1/auth-check', target);
+    assert.equal(res.headers['X-Client'], 'n8n-nodes-ultrathink-data');
+  }
+  await assert.rejects(
+    credential.authenticate(v1Auth, { url: '/v1/../../escape', baseURL: v1Auth.baseUrl, headers: {} }),
+    /HTTPS/,
+  );
 });
 
 test('plaintext or mismatched hosts are rejected for both auth-check and data', async () => {

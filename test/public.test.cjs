@@ -127,6 +127,37 @@ test('importDutyCalc omits blank baseRatePct, supports zero rate and exposes UK 
   }
 });
 
+test('podcastLeads exposes a dedicated 1-15 limit (default 6) and googleNews exposes all timeWindow options', () => {
+  for (const type of [publicNode, managedNode]) {
+    const options = type === publicNode ? {} : { $credentials: { baseUrl: custom } };
+    const podcastLimits = type.description.properties.filter(
+      field => field.name === 'limit' && field.displayOptions.show.operation.includes('podcastLeads'),
+    );
+    assert.equal(podcastLimits.length, 1);
+    assert.equal(podcastLimits[0].default, 6);
+    assert.deepEqual(podcastLimits[0].typeOptions, { minValue: 1, maxValue: 15, numberPrecision: 0 });
+    assert.deepEqual(
+      request(type, { operation: 'podcastLeads' }, {}, options).qs,
+      { keywords: '', limit: 6 },
+    );
+    assert.deepEqual(
+      request(type, { operation: 'podcastLeads', query: 'AI founders', limit: 12 }, {}, options).qs,
+      { keywords: 'AI founders', limit: 12 },
+    );
+
+    const tw = type.description.properties.find(field => field.name === 'timeWindow');
+    assert.deepEqual(tw.displayOptions.show.operation, ['googleNews']);
+    assert.equal(tw.default, '7d');
+    assert.deepEqual(tw.options.map(opt => opt.value), ['1h', '1d', '7d', '30d', '365d', 'any']);
+    for (const when of ['1h', '1d', '7d', '30d', '365d', 'any']) {
+      assert.deepEqual(
+        request(type, { operation: 'googleNews', query: 'NVIDIA', timeWindow: when, limit: 10 }, {}, options).qs,
+        { q: 'NVIDIA', when, limit: 10 },
+      );
+    }
+  }
+});
+
 const operations = publicNode.description.properties[0].options;
 assert.deepEqual(operations, managedNode.description.properties[0].options);
 assert.equal(operations.length, 18);

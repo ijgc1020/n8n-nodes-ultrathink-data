@@ -53,7 +53,8 @@ export class UltrathinkApi implements ICredentialType {
 				throw new Error();
 			}
 			if (path.startsWith('/') && !path.startsWith('//')) {
-				const hasPrefix = Boolean(gatewayPrefix) && (
+				const isDuplicateV1Mount = gatewayPrefix === '/v1' && (path === '/v1' || path.startsWith('/v1/')) && !path.startsWith('/v1/v1/');
+				const hasPrefix = Boolean(gatewayPrefix) && !isDuplicateV1Mount && (
 					path === gatewayPrefix || path.startsWith(`${gatewayPrefix}/`) || path.startsWith(`${gatewayPrefix}?`)
 				);
 				const resolvedPath = gatewayPrefix && !hasPrefix ? `${gatewayPrefix}${path}` : path;
