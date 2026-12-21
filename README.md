@@ -1,6 +1,6 @@
 # Ultrathink Data for n8n
 
-Start with a commerce benchmark, compare two stores or look up public tenders. Both nodes offer the same 18 operations. Version 2.2.2 caps SEC scans at 40 filings, hardens US/UK import duty inputs and normalizes reverse-proxy gateway URLs.
+Start with a commerce benchmark, run free-sandbox Decision Desk checks, compare two stores or look up public tenders. Both nodes offer the same 23 operations with zero runtime dependencies. Version 2.3.0 adds five keyless Decision Desk operations (`equityDd`, `predictionEdge`, `tokenVerdict`, `companyComplianceDd` and `safeWebExtract`) alongside the 18 commerce, compliance and public-data endpoints.
 
 | Choose this node | Where it sends requests | Setup |
 | --- | --- | --- |
@@ -14,12 +14,12 @@ The public node sends GET requests to the hosted gateway. Enter public data only
 Install **[n8n-nodes-ultrathink-data](https://www.npmjs.com/package/n8n-nodes-ultrathink-data)** from npm. If you run n8n in queue mode, use [manual installation](#manual-installation) on each host.
 
 1. As an instance owner or admin, open **Instance settings → Community nodes → Install**.
-2. Enter `n8n-nodes-ultrathink-data@2.2.2`. Review the [community node permissions and risks](https://docs.n8n.io/integrations/community-nodes/risks/) before installing.
+2. Enter `n8n-nodes-ultrathink-data@2.3.0`. Review the [community node permissions and risks](https://docs.n8n.io/integrations/community-nodes/risks/) before installing.
 3. Search for **Ultrathink Public Data** in the node picker and [run the benchmark](#first-run-without-a-key).
 
 ## First run without a key
 
-1. Download and import the [manual benchmark workflow](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.2.2/examples/public-benchmark.json), or connect **Manual Trigger** to **Ultrathink Public Data** in a new workflow.
+1. Download and import the [manual benchmark workflow](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.3.0/examples/public-benchmark.json), or connect **Manual Trigger** to **Ultrathink Public Data** in a new workflow.
 2. Leave **Get the UCP Benchmark** selected and run the workflow manually. This reads a stored snapshot. It starts no schedule and runs no paid Actor.
 3. Open the output and compare `data[0].measured_at_utc` with the date you need. Check `data[0].brands_audited` against `data[0].rows.length`. The outer `count` counts snapshots.
 
@@ -37,14 +37,14 @@ For a [manual installation](https://docs.n8n.io/integrations/community-nodes/ins
 
 ```sh
 mkdir -p ~/.n8n/nodes
-cd ~/.n8n/nodes && npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps --save-exact n8n-nodes-ultrathink-data@2.2.2
+cd ~/.n8n/nodes && npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps --save-exact n8n-nodes-ultrathink-data@2.3.0
 ```
 
 ### Install from a verified archive
 
-If you use pre-downloaded packages, get the compiled archive from [GitHub Releases](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/releases/tag/v2.2.2). Choose one installation method per host.
+If you use pre-downloaded packages, get the compiled archive from [GitHub Releases](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/releases/tag/v2.3.0). Choose one installation method per host.
 
-1. Download **n8n-nodes-ultrathink-data-2.2.2.tgz** and **SHA256SUMS.txt** from the release assets. Verify the archive digest before installation. The automatic source archives lack the compiled nodes.
+1. Download **n8n-nodes-ultrathink-data-2.3.0.tgz** and **SHA256SUMS.txt** from the release assets. Verify the archive digest before installation. The automatic source archives lack the compiled nodes.
 2. As the account that runs n8n, place the file in the persistent nodes directory. For the [default installation](https://docs.n8n.io/integrations/community-nodes/installation/manual-install/), use the commands below. Adjust the download path and user folder for your host.
 3. Restart n8n and any workers with the same package installed. Search the node picker for **Ultrathink Public Data** to run the benchmark or **Ultrathink Data Intelligence** to use your own gateway.
 
@@ -54,9 +54,9 @@ If you use pre-downloaded packages, get the compiled archive from [GitHub Releas
   cd ~/Downloads
   sha256sum -c SHA256SUMS.txt
   mkdir -p ~/.n8n/nodes/releases
-  cp n8n-nodes-ultrathink-data-2.2.2.tgz ~/.n8n/nodes/releases/
+  cp n8n-nodes-ultrathink-data-2.3.0.tgz ~/.n8n/nodes/releases/
   cd ~/.n8n/nodes
-  npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps ./releases/n8n-nodes-ultrathink-data-2.2.2.tgz
+  npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps ./releases/n8n-nodes-ultrathink-data-2.3.0.tgz
 )
 ```
 
@@ -99,8 +99,13 @@ Subscriptions through [RapidAPI](https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrath
 | Retrieve publication posts | `substackPosts` | Public newsletter URLs |
 | Review filings | `secForm4Buys` | Minimum USD value and 1–40 filings to inspect, with 20 by default. Filtering may return fewer rows. [Code P](https://www.sec.gov/edgar/searchedgar/ownershipformcodes.html) can include private purchases |
 | Search trial records | `biotechCatalysts` | Condition and result limit |
+| SEC equity due diligence | `equityDd` | Ticker (`NVDA`, `AAPL`, `MSFT`, `GOOGL`, `TSLA` in free sandbox) and 1–8 filings (`GET /v1/demo/equity-dd`) |
+| Prediction market edge | `predictionEdge` | Topic query (`bitcoin`, `btc`, `ethereum`, `eth`, `fed`, `ai` in free sandbox; `GET /v1/demo/prediction-edge`) |
+| Token safety verdict | `tokenVerdict` | Token address and chain (Wrapped SOL, Solana USDC, Base USDC, Base WETH in free sandbox; `GET /v1/demo/token-verdict`) |
+| Company compliance & KYB | `companyComplianceDd` | Company query (`mistral`, `sap`, `spotify`, `eurocompliancestudio` in free sandbox) and registry country (`GET /v1/demo/company-compliance-dd`) |
+| Safe web Markdown extract | `safeWebExtract` | Public HTTPS URL (`eurocompliancestudio.com`, `example.com` in free sandbox) and 500–12,000 `max_chars` (`GET /v1/demo/web-extract`) |
 
-Check the response before forwarding any result. Route HTTP failures, empty `data`, `partial: true` or a row with `error` to review. For a list of results, use **Split Out** on `data`. The benchmark stores its rows one level deeper. Treat drafts, estimates and recall matches as review aids.
+Check the response before forwarding any result. Route HTTP failures, empty `data`, `partial: true` or a row with `error` to review. For a list of results, use **Split Out** on `data`. The benchmark stores its rows one level deeper. The five free-sandbox Decision Desk operations return a single JSON object with a SHA-256 receipt. Treat drafts, estimates, verdicts and recall matches as review aids.
 
 [Gateway API schema](https://api.eurocompliancestudio.com/openapi.json) · [Studio](https://eurocompliancestudio.com/) · [Other workflow examples](https://github.com/ijgc1020/ultrathink-labs-hub/tree/main/n8n_templates)
 
@@ -116,4 +121,4 @@ npm test
 npm pack
 ```
 
-The lockfile pins the compiler and development types. The tests use n8n's workflow expression engine to resolve all 18 operations on both nodes. They also check the sample workflow, credential handling and exact archive contents, then install the tarball in a temporary offline project and load both nodes and the credential. `npm pack` builds the distribution before packaging.
+The lockfile pins the compiler and development types. The tests use n8n's workflow expression engine to resolve all 23 operations on both nodes. They also check the sample workflow, credential handling and exact archive contents, then install the tarball in a temporary offline project and load both nodes and the credential. `npm pack` builds the distribution before packaging.

@@ -37,7 +37,7 @@ test('credential check rejects valid=false even when the HTTP status is 200', ()
 });
 
 test('operation IDs, defaults and conditional fields are internally consistent', () => {
-  assert.equal(requests.size, 18);
+  assert.equal(requests.size, 23);
   assert.equal(operation.options.length, requests.size);
   assert.ok(requests.has(operation.default));
   for (const field of fields) {
@@ -48,7 +48,7 @@ test('operation IDs, defaults and conditional fields are internally consistent',
 
 for (const [id, request] of requests) test(id + ' sends only displayed fields to one GET path', () => {
   assert.equal(request.method, 'GET');
-  assert.match(request.url, /^\/v1\/[a-z0-9-]+$/);
+  assert.match(request.url, /^\/v1\/(?:demo\/)?[a-z0-9-]+$/);
   const visible = fields.filter(field => field.displayOptions.show.operation.includes(id));
   const params = Object.entries(request.qs || {}).map(([key, value]) => {
     if (id === 'secForm4Buys' && key === 'filings') {
@@ -86,12 +86,45 @@ test('public request parameters match the expected gateway names', () => {
     biotechCatalysts: ['biotech-catalysts', 'condition', 'limit'],
     ucpAudit: ['ucp-audit', 'url'],
     importDutyCalc: ['import-duty-calc', 'base_rate_pct', 'dest', 'freight_usd', 'hts', 'origin', 'qty', 'value_usd'],
+    equityDd: ['demo/equity-dd', 'limit', 'ticker'],
+    predictionEdge: ['demo/prediction-edge', 'query'],
+    tokenVerdict: ['demo/token-verdict', 'address', 'chain'],
+    companyComplianceDd: ['demo/company-compliance-dd', 'country', 'q'],
+    safeWebExtract: ['demo/web-extract', 'max_chars', 'url'],
   };
   assert.equal(Object.keys(expected).length, requests.size);
   for (const [op, [endpoint, ...keys]] of Object.entries(expected)) {
     assert.equal(requests.get(op).url, '/v1/' + endpoint, op);
     assert.deepEqual(Object.keys(requests.get(op).qs || {}).sort(), keys, op);
   }
+});
+
+test('Decision Desk free-sandbox operations expose bounded defaults and valid option sets', () => {
+  const fieldsFor = op => new Map(
+    fields.filter(field => field.displayOptions.show.operation.includes(op)).map(field => [field.name, field]),
+  );
+  const eq = fieldsFor('equityDd');
+  assert.equal(eq.get('ticker').default, 'NVDA');
+  assert.deepEqual(eq.get('limit').typeOptions, { minValue: 1, maxValue: 8, numberPrecision: 0 });
+  assert.equal(eq.get('limit').default, 5);
+
+  const pred = fieldsFor('predictionEdge');
+  assert.equal(pred.get('predictionQuery').default, 'bitcoin');
+
+  const tok = fieldsFor('tokenVerdict');
+  assert.equal(tok.get('tokenAddress').default, 'So11111111111111111111111111111111111111112');
+  assert.equal(tok.get('tokenChain').default, 'solana');
+  assert.deepEqual(tok.get('tokenChain').options.map(opt => opt.value), ['solana', 'base', 'ethereum', 'arbitrum', 'polygon', 'bsc']);
+
+  const comp = fieldsFor('companyComplianceDd');
+  assert.equal(comp.get('companyQuery').default, 'mistral');
+  assert.equal(comp.get('registryCountry').default, 'FR');
+  assert.deepEqual(comp.get('registryCountry').options.map(opt => opt.value), ['FR', 'PL', 'CZ', 'NO', 'BR', 'GLOBAL']);
+
+  const web = fieldsFor('safeWebExtract');
+  assert.equal(web.get('extractUrl').default, 'https://eurocompliancestudio.com');
+  assert.equal(web.get('maxChars').default, 6000);
+  assert.deepEqual(web.get('maxChars').typeOptions, { minValue: 500, maxValue: 12000, numberPrecision: 0 });
 });
 
 test('importDutyCalc enforces positive valueUsd, US/UK options and optional scenario fields', () => {

@@ -158,16 +158,48 @@ test('podcastLeads exposes a dedicated 1-15 limit (default 6) and googleNews exp
   }
 });
 
+test('Decision Desk free-sandbox operations resolve keyless defaults and expressions on both nodes', () => {
+  for (const type of [publicNode, managedNode]) {
+    const options = type === publicNode ? {} : { $credentials: { baseUrl: custom } };
+    const expectedBase = type === publicNode ? hosted : custom;
+
+    const eq = request(type, { operation: 'equityDd', ticker: '={{ $json.sym }}', limit: 3 }, { sym: 'AAPL' }, options);
+    assert.equal(eq.baseURL, expectedBase);
+    assert.equal(eq.url, '/v1/demo/equity-dd');
+    assert.deepEqual(eq.qs, { ticker: 'AAPL', limit: 3 });
+
+    const pred = request(type, { operation: 'predictionEdge', predictionQuery: '={{ $json.topic }}' }, { topic: 'fed' }, options);
+    assert.equal(pred.url, '/v1/demo/prediction-edge');
+    assert.deepEqual(pred.qs, { query: 'fed' });
+
+    const tok = request(type, {
+      operation: 'tokenVerdict',
+      tokenAddress: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
+      tokenChain: 'base',
+    }, {}, options);
+    assert.equal(tok.url, '/v1/demo/token-verdict');
+    assert.deepEqual(tok.qs, { address: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', chain: 'base' });
+
+    const comp = request(type, { operation: 'companyComplianceDd', companyQuery: 'sap', registryCountry: 'GLOBAL' }, {}, options);
+    assert.equal(comp.url, '/v1/demo/company-compliance-dd');
+    assert.deepEqual(comp.qs, { q: 'sap', country: 'GLOBAL' });
+
+    const web = request(type, { operation: 'safeWebExtract', extractUrl: 'https://example.com', maxChars: 4000 }, {}, options);
+    assert.equal(web.url, '/v1/demo/web-extract');
+    assert.deepEqual(web.qs, { url: 'https://example.com', max_chars: 4000 });
+  }
+});
+
 const operations = publicNode.description.properties[0].options;
 assert.deepEqual(operations, managedNode.description.properties[0].options);
-assert.equal(operations.length, 18);
+assert.equal(operations.length, 23);
 for (const { value: operation } of operations) {
   test(operation + ' resolves the same public and managed request on separate hosts', () => {
     const managed = request(managedNode, { operation }, {}, { $credentials: { baseUrl: custom } });
     const anonymous = request(publicNode, { operation });
     assert.equal(managed.baseURL, custom);
     assert.equal(anonymous.method, 'GET');
-    assert.match(anonymous.url, /^\/v1\/[a-z0-9-]+$/);
+    assert.match(anonymous.url, /^\/v1\/(?:demo\/)?[a-z0-9-]+$/);
     assert.deepEqual(anonymous, { ...managed, baseURL: hosted });
     assert.equal(anonymous.disableFollowRedirect, true);
     assert.deepEqual(anonymous.headers, { Accept: 'application/json' });

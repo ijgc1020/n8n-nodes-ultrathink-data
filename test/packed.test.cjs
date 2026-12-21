@@ -86,7 +86,7 @@ test('the packed tarball installs offline and registers both nodes and one crede
   const node = new main.UltrathinkData().description;
   const credential = new main.UltrathinkApi();
   const codex = fromConsumer(pkg.name + '/' + nodeBase + '.json');
-  assert.equal(node.properties[0].options.length, 18);
+  assert.equal(node.properties[0].options.length, 23);
   assert.equal(credential.name, node.credentials[0].name);
   assert.equal(codex.node, pkg.name + '.' + node.name);
   assert.equal(node.icon, 'file:ultrathink.svg');

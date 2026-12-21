@@ -282,6 +282,80 @@ export class UltrathinkData implements INodeType {
 							},
 						},
 					},
+					{
+						name: 'Get SEC Equity Due Diligence (Free Sandbox)',
+						value: 'equityDd',
+						action: 'Fetch SEC filings, annual facts and insider activity for a stock ticker',
+						routing: {
+							request: {
+								method: 'GET',
+								url: '/v1/demo/equity-dd',
+								qs: {
+									ticker: '={{$parameter["ticker"]}}',
+									limit: '={{$parameter["limit"]}}',
+								},
+							},
+						},
+					},
+					{
+						name: 'Analyze Prediction Market Edge (Free Sandbox)',
+						value: 'predictionEdge',
+						action: 'Inspect Polymarket order-book slippage and Kalshi comparison',
+						routing: {
+							request: {
+								method: 'GET',
+								url: '/v1/demo/prediction-edge',
+								qs: {
+									query: '={{$parameter["predictionQuery"]}}',
+								},
+							},
+						},
+					},
+					{
+						name: 'Check Token Safety Verdict (Free Sandbox)',
+						value: 'tokenVerdict',
+						action: 'Inspect Solana or Base token security and liquidity observations',
+						routing: {
+							request: {
+								method: 'GET',
+								url: '/v1/demo/token-verdict',
+								qs: {
+									address: '={{$parameter["tokenAddress"]}}',
+									chain: '={{$parameter["tokenChain"]}}',
+								},
+							},
+						},
+					},
+					{
+						name: 'Check Company Compliance & KYB (Free Sandbox)',
+						value: 'companyComplianceDd',
+						action: 'Look up public company registry and compliance records',
+						routing: {
+							request: {
+								method: 'GET',
+								url: '/v1/demo/company-compliance-dd',
+								qs: {
+									q: '={{$parameter["companyQuery"]}}',
+									country: '={{$parameter["registryCountry"]}}',
+								},
+							},
+						},
+					},
+					{
+						name: 'Extract Clean Web Markdown (Free Sandbox)',
+						value: 'safeWebExtract',
+						action: 'Convert a public HTTPS URL to injection-screened Markdown',
+						routing: {
+							request: {
+								method: 'GET',
+								url: '/v1/demo/web-extract',
+								qs: {
+									url: '={{$parameter["extractUrl"]}}',
+									max_chars: '={{$parameter["maxChars"]}}',
+								},
+							},
+						},
+					},
 				],
 			},
 			{
@@ -551,14 +625,25 @@ export class UltrathinkData implements INodeType {
 				type: 'number',
 				default: 20,
 				typeOptions: { minValue: 1, maxValue: 100, numberPrecision: 0 },
-				description: 'The gateway caps newsletters at 30, jobs at 100 and other lists at 50.',
+				description: 'Maximum ATS job listings to return (1–100).',
+				displayOptions: {
+					show: {
+						operation: ['atsJobs'],
+					},
+				},
+			},
+			{
+				displayName: 'Limit',
+				name: 'limit',
+				type: 'number',
+				default: 20,
+				typeOptions: { minValue: 1, maxValue: 50, numberPrecision: 0 },
+				description: 'Maximum items to return (1–50).',
 				displayOptions: {
 					show: {
 						operation: [
-							'atsJobs',
 							'googleNews',
 							'shopifyCatalog',
-							'substackPosts',
 							'biotechCatalysts',
 							'globalRecalls',
 							'euTedTenders',
@@ -570,10 +655,118 @@ export class UltrathinkData implements INodeType {
 				displayName: 'Limit',
 				name: 'limit',
 				type: 'number',
+				default: 10,
+				typeOptions: { minValue: 1, maxValue: 30, numberPrecision: 0 },
+				description: 'Maximum newsletter posts to return (1–30).',
+				displayOptions: {
+					show: {
+						operation: ['substackPosts'],
+					},
+				},
+			},
+			{
+				displayName: 'Limit',
+				name: 'limit',
+				type: 'number',
 				default: 6,
 				typeOptions: { minValue: 1, maxValue: 15, numberPrecision: 0 },
 				description: 'Maximum podcast leads per keyword (1–15).',
 				displayOptions: { show: { operation: ['podcastLeads'] } },
+			},
+			{
+				displayName: 'Ticker Symbol or SEC CIK',
+				name: 'ticker',
+				type: 'string',
+				default: 'NVDA',
+				placeholder: 'e.g. NVDA, AAPL, MSFT, GOOGL, TSLA',
+				description: 'US stock ticker or 10-digit SEC CIK. Free sandbox covers NVDA, AAPL, MSFT, GOOGL and TSLA.',
+				displayOptions: { show: { operation: ['equityDd'] } },
+			},
+			{
+				displayName: 'Limit',
+				name: 'limit',
+				type: 'number',
+				default: 5,
+				typeOptions: { minValue: 1, maxValue: 8, numberPrecision: 0 },
+				description: 'Maximum recent SEC ownership filings to inspect (1–8).',
+				displayOptions: { show: { operation: ['equityDd'] } },
+			},
+			{
+				displayName: 'Market Topic Query',
+				name: 'predictionQuery',
+				type: 'string',
+				default: 'bitcoin',
+				placeholder: 'e.g. bitcoin, ethereum, fed, ai',
+				description: 'Keyword to match an active Polymarket market. Free sandbox covers bitcoin, btc, ethereum, eth, fed and ai.',
+				displayOptions: { show: { operation: ['predictionEdge'] } },
+			},
+			{
+				displayName: 'Token Contract Address',
+				name: 'tokenAddress',
+				type: 'string',
+				default: 'So11111111111111111111111111111111111111112',
+				placeholder: 'Solana mint or EVM 0x address',
+				description: 'Token contract address. Free sandbox covers Wrapped SOL, Solana USDC, Base USDC and Base WETH.',
+				displayOptions: { show: { operation: ['tokenVerdict'] } },
+			},
+			{
+				displayName: 'Blockchain Network',
+				name: 'tokenChain',
+				type: 'options',
+				default: 'solana',
+				description: 'Target chain for the token check. Free sandbox covers Solana and Base.',
+				options: [
+					{ name: 'Solana', value: 'solana' },
+					{ name: 'Base', value: 'base' },
+					{ name: 'Ethereum', value: 'ethereum' },
+					{ name: 'Arbitrum', value: 'arbitrum' },
+					{ name: 'Polygon', value: 'polygon' },
+					{ name: 'BNB Smart Chain (BSC)', value: 'bsc' },
+				],
+				displayOptions: { show: { operation: ['tokenVerdict'] } },
+			},
+			{
+				displayName: 'Company Name or Identifier',
+				name: 'companyQuery',
+				type: 'string',
+				default: 'mistral',
+				placeholder: 'e.g. mistral, sap, spotify',
+				description: 'Company name, SIREN, or registry identifier. Free sandbox covers mistral, sap, spotify and eurocompliancestudio.',
+				displayOptions: { show: { operation: ['companyComplianceDd'] } },
+			},
+			{
+				displayName: 'Registry Country',
+				name: 'registryCountry',
+				type: 'options',
+				default: 'FR',
+				description: 'Company registry jurisdiction to query.',
+				options: [
+					{ name: 'France (FR)', value: 'FR' },
+					{ name: 'Poland (PL)', value: 'PL' },
+					{ name: 'Czechia (CZ)', value: 'CZ' },
+					{ name: 'Norway (NO)', value: 'NO' },
+					{ name: 'Brazil (BR)', value: 'BR' },
+					{ name: 'Global GLEIF LEI (GLOBAL)', value: 'GLOBAL' },
+				],
+				displayOptions: { show: { operation: ['companyComplianceDd'] } },
+			},
+			{
+				displayName: 'Target Website URL',
+				name: 'extractUrl',
+				type: 'string',
+				default: 'https://eurocompliancestudio.com',
+				placeholder: 'https://eurocompliancestudio.com',
+				description: 'Public HTTPS URL to extract as Markdown. Free sandbox covers eurocompliancestudio.com and example.com.',
+				displayOptions: { show: { operation: ['safeWebExtract'] } },
+			},
+			{
+				displayName: 'Maximum Markdown Characters',
+				name: 'maxChars',
+				type: 'number',
+				default: 6000,
+				typeOptions: { minValue: 500, maxValue: 12000, numberPrecision: 0 },
+				description: 'Maximum Markdown length in characters (500–12,000 in the free sandbox).',
+				displayOptions: { show: { operation: ['safeWebExtract'] } },
 			},
 		],
 	};
