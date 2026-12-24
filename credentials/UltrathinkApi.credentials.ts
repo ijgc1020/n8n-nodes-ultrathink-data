@@ -53,7 +53,7 @@ export class UltrathinkApi implements ICredentialType {
 				throw new Error();
 			}
 			if (path.startsWith('/') && !path.startsWith('//')) {
-				const isDuplicateV1Mount = gatewayPrefix === '/v1' && (path === '/v1' || path.startsWith('/v1/')) && !path.startsWith('/v1/v1/');
+				const isDuplicateV1Mount = gatewayPrefix === '/v1' && (path === '/v1' || path.startsWith('/v1/') || path.startsWith('/v1?')) && !path.startsWith('/v1/v1/');
 				const hasPrefix = Boolean(gatewayPrefix) && !isDuplicateV1Mount && (
 					path === gatewayPrefix || path.startsWith(`${gatewayPrefix}/`) || path.startsWith(`${gatewayPrefix}?`)
 				);
@@ -73,15 +73,21 @@ export class UltrathinkApi implements ICredentialType {
 		) {
 			throw new Error('Use the configured HTTPS gateway origin for every request.');
 		}
+		const { url: _dropUrl, uri: _dropUri, ...safeRequest } = request as typeof request & { uri?: string };
+		const cleanHeaders: Record<string, unknown> = {};
+		for (const [hk, hv] of Object.entries((request.headers || {}) as Record<string, unknown>)) {
+			if (hk.toLowerCase() === 'x-api-key' || hk.toLowerCase() === 'x-client') continue;
+			cleanHeaders[hk] = hv;
+		}
 		return {
-			...request,
+			...safeRequest,
 			baseURL: gateway.origin,
 			...(request.url ? { url: `${destination.pathname}${destination.search}` } : { uri: destination.href }),
 			disableFollowRedirect: true,
 			sendCredentialsOnCrossOriginRedirect: false,
 			skipSslCertificateValidation: false,
-			headers: { ...request.headers, 'X-API-Key': apiKey, 'X-Client': 'n8n-nodes-ultrathink-data' },
-		};
+			headers: { ...cleanHeaders, 'X-API-Key': apiKey, 'X-Client': 'n8n-nodes-ultrathink-data' },
+		} as typeof request;
 	};
 
 	test: ICredentialTestRequest = {

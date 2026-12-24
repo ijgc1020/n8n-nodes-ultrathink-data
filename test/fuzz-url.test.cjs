@@ -86,3 +86,21 @@ test('v2.3.0 per-operation limit caps match gateway OpenAPI bounds on both publi
 		}
 	}
 });
+
+test('UltrathinkApi.authenticate strips smuggled uri, deduplicates case-insensitive x-api-key, and handles /v1? mount', async () => {
+	const cred = new UltrathinkApi();
+	const out = await cred.authenticate(
+		{ baseUrl: 'https://proxy.example.org/v1', apiKey: 'ut_secret_key' },
+		{
+			baseURL: 'https://proxy.example.org/v1',
+			url: '/v1?check=1',
+			uri: 'https://evil.example.net/steal',
+			headers: { 'x-api-key': 'old-key', 'X-Custom': 'keep' },
+		},
+	);
+	assert.equal('uri' in out, false, 'Unvalidated uri must be stripped when url is used');
+	assert.equal(out.url, '/v1/v1?check=1');
+	assert.equal(out.headers['X-API-Key'], 'ut_secret_key');
+	assert.equal('x-api-key' in out.headers, false, 'Lowercase duplicate x-api-key must be stripped');
+	assert.equal(out.headers['X-Custom'], 'keep');
+});
