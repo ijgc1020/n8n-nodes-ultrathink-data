@@ -29,7 +29,7 @@
   },
   "main": "index.js",
   "scripts": {
-    "build": "tsc && node -e \"const fs=require('fs'); for (const name of ['ultrathink.svg','UltrathinkData.node.json','UltrathinkPublicData.node.json']) { const file='nodes/UltrathinkData/'+name; fs.copyFileSync(file,'dist/'+file); }\"",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc && node -e \"const fs=require('fs'); for (const name of ['ultrathink.svg','UltrathinkData.node.json','UltrathinkPublicData.node.json']) { const file='nodes/UltrathinkData/'+name; fs.copyFileSync(file,'dist/'+file); }\"",
     "prepublishOnly": "npm test",
     "test": "npm run build && node --test test/contracts.test.cjs test/public.test.cjs test/packed.test.cjs test/fuzz-url.test.cjs",
     "prepack": "npm run build"

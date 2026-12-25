@@ -31,6 +31,7 @@ export class UltrathinkPublicData implements INodeType {
 			if (field.name === 'tokenChain' && Array.isArray(field.options)) {
 				return {
 					...field,
+					noDataExpression: true,
 					description: 'Target chain for the free keyless token check (Solana or Base).',
 					options: field.options.filter(
 						(option) => 'value' in option && (option.value === 'solana' || option.value === 'base'),

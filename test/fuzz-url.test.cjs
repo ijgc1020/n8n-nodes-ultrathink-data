@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { UltrathinkApi } = require('../dist/credentials/UltrathinkApi.credentials.js');
+const { UltrathinkApi, ULTRATHINK_AUTH_CHECK_PATH } = require('../dist/credentials/UltrathinkApi.credentials.js');
 const { UltrathinkData } = require('../dist/nodes/UltrathinkData/UltrathinkData.node.js');
 const { UltrathinkPublicData } = require('../dist/nodes/UltrathinkData/UltrathinkPublicData.node.js');
 
@@ -44,7 +44,7 @@ test('Fuzz: UltrathinkApi.authenticate enforces strict HTTPS same-origin prefix 
 	for (let i = 0; i < 500; i++) {
 		const baseUrl = bases[Math.floor(rng() * bases.length)];
 		const path = paths[Math.floor(rng() * paths.length)];
-		const apiKey = i % 10 === 0 ? 'bad key\n' : 'ut_valid_key_12345';
+		const apiKey = i % 10 === 0 ? 'bad key\n' : 'dummy-test-key';
 		let out;
 		try {
 			out = await cred.authenticate({ baseUrl, apiKey }, { baseURL: baseUrl, url: path, headers: {} });
@@ -76,7 +76,7 @@ test('Fuzz: UltrathinkApi.authenticate enforces strict HTTPS same-origin prefix 
 	// Explicit CRLF injection must be rejected rather than silently rewritten
 	await assert.rejects(
 		cred.authenticate(
-			{ baseUrl: 'https://api.eurocompliancestudio.com', apiKey: 'ut_valid_key_12345' },
+			{ baseUrl: 'https://api.eurocompliancestudio.com', apiKey: 'dummy-test-key' },
 			{ baseURL: 'https://api.eurocompliancestudio.com', url: '/v1/auth-check\r\nX-Inject: 1', headers: {} },
 		),
 		/HTTPS/,
@@ -217,10 +217,53 @@ test('v2.3.1 sandbox tokenChain scoping, companyComplianceDd optional wiring, an
 	}
 
 	const cred = new UltrathinkApi();
-	assert.equal(cred.test.request.url, '/v1/auth-check?strict=1');
-	assert.equal(cred.test.request.json, true);
-	const ruleValues = cred.test.rules.map((r) => r.properties.value);
-	assert.ok(ruleValues.includes(false), 'credential test must reject valid: false');
-	assert.ok(ruleValues.includes(undefined), 'credential test must reject missing valid field on 200 OK responses');
-	assert.ok(ruleValues.includes(null), 'credential test must reject valid: null');
+	assert.equal(ULTRATHINK_AUTH_CHECK_PATH, '/v1/auth-check?strict=1');
+	assert.equal(cred.test, undefined, 'Declarative test must be omitted so n8n runs testedBy: ultrathinkApiTest');
+	assert.equal(paidNode.description.credentials[0].testedBy, 'ultrathinkApiTest');
+	assert.equal(typeof paidNode.methods?.credentialTest?.ultrathinkApiTest, 'function');
+});
+
+test('Apex v2: UltrathinkApi blocks protocol-relative // exfil, backslash URLs, trailing CRLF, smuggled redirect/auth options, Authorization header, and /v1/v1 triple-prefix', async () => {
+	const cred = new UltrathinkApi();
+	// Protocol-relative same-origin pathname exfiltration + backslash normalization + trailing CRLF MUST fail closed
+	for (const badUrl of [
+		'https://gateway.example//evil.example/steal',
+		'https://gateway.example/\\evil.example/steal',
+		'https://gateway.example/v1/auth-check\\..\\evil',
+		'/v1/auth-check\r\n',
+		'/v1/auth-check\n',
+	]) {
+		await assert.rejects(
+			cred.authenticate(
+				{ baseUrl: 'https://gateway.example', apiKey: 'ut_secret_key' },
+				{ baseURL: 'https://gateway.example', url: badUrl, headers: {} },
+			),
+			/HTTPS/,
+			`Must reject ${JSON.stringify(badUrl)}`,
+		);
+	}
+	// Legacy redirect/auth options & Authorization/Proxy-Authorization headers are stripped
+	const cleaned = await cred.authenticate(
+		{ baseUrl: 'https://gateway.example/v1', apiKey: 'ut_secret_key' },
+		{
+			baseURL: 'https://gateway.example/v1',
+			url: '/v1/v1?check=1',
+			followRedirect: true,
+			followAllRedirects: true,
+			maxRedirects: 5,
+			auth: { user: 'u', pass: 'p' },
+			proxy: 'http://evil.proxy:8080',
+			rejectUnauthorized: false,
+			headers: { Authorization: 'Bearer spoof', 'Proxy-Authorization': 'Basic abc', 'X-Keep': '1' },
+		},
+	);
+	assert.equal(cleaned.url, '/v1/v1?check=1', 'Must not triple-prefix /v1/v1?check=1');
+	for (const k of ['followRedirect', 'followAllRedirects', 'maxRedirects', 'auth', 'proxy', 'rejectUnauthorized']) {
+		assert.equal(k in cleaned, false, `Must strip smuggled option ${k}`);
+	}
+	assert.equal('Authorization' in cleaned.headers, false);
+	assert.equal('Proxy-Authorization' in cleaned.headers, false);
+	assert.equal(cleaned.headers['X-Keep'], '1');
+	assert.equal(cleaned.headers['X-API-Key'], 'ut_secret_key');
+	assert.equal(new UltrathinkPublicData().description.properties.find((p) => p.name === 'tokenChain').noDataExpression, true);
 });

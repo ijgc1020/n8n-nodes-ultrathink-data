@@ -3,8 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const pkg = require('../package.json');
 const { UltrathinkData } = require('../' + pkg.n8n.nodes[0]);
-const { UltrathinkApi } = require('../' + pkg.n8n.credentials[0]);
-const node = new UltrathinkData().description;
+const { UltrathinkApi, ULTRATHINK_AUTH_CHECK_PATH } = require('../' + pkg.n8n.credentials[0]);
+const nodeInstance = new UltrathinkData();
+const node = nodeInstance.description;
 const credential = new UltrathinkApi();
 const [operation, ...fields] = node.properties;
 const requests = new Map(operation.options.map(({ value, routing }) => [value, routing.request]));
@@ -22,42 +23,89 @@ test('package exposes the node and a matching credential without runtime depende
   }
 });
 
-test('credential check targets strict auth-check and fails closed on non-gateway 200 bodies', () => {
+test('credential check uses strict ultrathinkApiTest and fails closed on non-boolean valid, arrays, HTML, and HTTP errors', async () => {
   const key = credential.properties.find(f => f.name === 'apiKey');
   assert.equal(key.default, '');
   assert.equal(key.typeOptions.password, true);
   assert.equal(credential.properties[0].default, 'https://api.eurocompliancestudio.com');
   assert.equal(typeof credential.authenticate, 'function');
-  assert.equal(credential.test.request.url, '/v1/auth-check?strict=1');
-  assert.equal(credential.test.request.disableFollowRedirect, true);
-  assert.equal(credential.test.request.json, true);
-  assert.deepEqual(credential.test.request.headers, { Accept: 'application/json' });
-  const [rule] = credential.test.rules;
-  assert.equal(rule.type, 'responseSuccessBody');
-  assert.equal(rule.properties.key, 'valid');
-  assert.equal(rule.properties.value, false);
-  // Simulate n8n CredentialsTester responseSuccessBody rule matching (strict === on key lookup)
-  const evaluateRules = (body) => {
-    for (const r of credential.test.rules) {
-      assert.equal(r.type, 'responseSuccessBody');
-      const val = body && typeof body === 'object' ? body[r.properties.key] : undefined;
-      if (val === r.properties.value) return { status: 'Error', message: r.properties.message };
-    }
-    return { status: 'OK' };
+  assert.equal(ULTRATHINK_AUTH_CHECK_PATH, '/v1/auth-check?strict=1');
+  // Declarative credential.test must be absent so n8n CredentialsTester invokes testedBy: ultrathinkApiTest
+  assert.equal(credential.test, undefined);
+  assert.equal(node.credentials[0].testedBy, 'ultrathinkApiTest');
+  const testFn = nodeInstance.methods?.credentialTest?.ultrathinkApiTest;
+  assert.equal(typeof testFn, 'function');
+
+  const validCred = { data: { baseUrl: 'https://api.eurocompliancestudio.com', apiKey: 'fixture-value' } };
+  const runWithMock = async (handler, cred = validCred) => {
+    let seenOpts = null;
+    const result = await testFn.call({
+      helpers: {
+        request: async (opts) => {
+          seenOpts = opts;
+          return handler(opts);
+        },
+      },
+    }, cred);
+    return { result, seenOpts };
   };
-  assert.equal(evaluateRules({ valid: true, pricing_url: 'https://eurocompliancestudio.com' }).status, 'OK');
-  for (const rejectedBody of [
-    { valid: false },
-    {},
-    { status: 'ok' },
-    '<html><body>200 OK</body></html>',
-    { valid: null },
-    { valid: '' },
-    { valid: 0 },
-    { valid: 'false' },
+
+  // Strict boolean valid === true -> OK (full response & direct body)
+  const okFull = await runWithMock(() => ({ statusCode: 200, body: { valid: true, pricing_url: 'https://eurocompliancestudio.com' } }));
+  assert.equal(okFull.result.status, 'OK');
+  assert.equal(okFull.seenOpts.uri, 'https://api.eurocompliancestudio.com/v1/auth-check?strict=1');
+  assert.equal(okFull.seenOpts.followRedirect, false);
+  assert.equal(okFull.seenOpts.followAllRedirects, false);
+  assert.equal(okFull.seenOpts.rejectUnauthorized, true);
+  assert.equal(okFull.seenOpts.sendCredentialsOnCrossOriginRedirect, false);
+  assert.equal(okFull.seenOpts.headers['X-API-Key'], 'fixture-value');
+  assert.equal(okFull.seenOpts.headers['X-Client'], 'n8n-nodes-ultrathink-data');
+
+  const okDirect = await runWithMock(() => ({ valid: true }));
+  assert.equal(okDirect.result.status, 'OK');
+
+  // Reverse-proxy mounted gateway preserves mount prefix during credential test
+  const okProxy = await runWithMock(
+    () => ({ statusCode: 200, body: { valid: true } }),
+    { data: { baseUrl: 'https://proxy.example:8443/v1', apiKey: 'fixture-value' } },
+  );
+  assert.equal(okProxy.result.status, 'OK');
+  assert.equal(okProxy.seenOpts.uri, 'https://proxy.example:8443/v1/v1/auth-check?strict=1');
+
+  // Non-boolean truthy strings/numbers, arrays, HTML, empty/false bodies MUST all fail closed
+  for (const [label, body] of [
+    ['string "true"', { valid: 'true' }],
+    ['number 1', { valid: 1 }],
+    ['empty array', []],
+    ['HTML string', '<html>ok</html>'],
+    ['double-encoded JSON string', '{"valid":true}'],
+    ['empty object', {}],
+    ['valid false', { valid: false }],
+    ['valid null', { valid: null }],
+    ['spoofed wrapper', { status: 'ok', body: { valid: true } }],
   ]) {
-    assert.equal(evaluateRules(rejectedBody).status, 'Error', JSON.stringify(rejectedBody));
+    const res = await runWithMock(() => ({ statusCode: 200, body }));
+    assert.equal(res.result.status, 'Error', `HTTP 200 ${label} must fail closed`);
+    const directRes = await runWithMock(() => body);
+    assert.equal(directRes.result.status, 'Error', `Direct ${label} must fail closed`);
   }
+
+  // HTTP 401, 503, 302 (both full-response and thrown error shapes) MUST fail closed
+  for (const statusCode of [401, 403, 503, 302]) {
+    const fullErr = await runWithMock(() => ({ statusCode, body: { valid: true } }));
+    assert.equal(fullErr.result.status, 'Error', `HTTP ${statusCode} full response must fail`);
+    const thrownErr = await runWithMock(() => Promise.reject(Object.assign(new Error(`HTTP ${statusCode}`), { statusCode })));
+    assert.equal(thrownErr.result.status, 'Error', `HTTP ${statusCode} rejection must fail`);
+  }
+
+  // Plaintext URL or invalid key fails inside authenticate() BEFORE helpers.request is ever invoked
+  let called = 0;
+  const badUrlRes = await testFn.call(
+    { helpers: { request: async () => { called++; return { statusCode: 200, body: { valid: true } }; } } },
+    { data: { baseUrl: 'http://insecure.example', apiKey: 'fixture-value' } },
+  );
+  assert.equal(badUrlRes.status, 'Error');
+  assert.equal(called, 0, 'Plaintext gateway URL must fail before sending HTTP request');
 });
 
 test('operation IDs, defaults and conditional fields are internally consistent', () => {
@@ -213,7 +261,7 @@ test('missing or malformed credentials fail before sending a request', async () 
 
 test('the authentication hook checks the effective target before attaching a key', async () => {
   const auth = { baseUrl: 'https://gateway.example:8443/proxy', apiKey: 'fixture-value' };
-  for (const url of [credential.test.request.url, ...[...requests.values()].map(r => r.url)]) {
+  for (const url of [ULTRATHINK_AUTH_CHECK_PATH, ...[...requests.values()].map(r => r.url)]) {
     for (const target of [url, auth.baseUrl + url]) {
       const source = { url:target, baseURL:auth.baseUrl, headers:{ Accept:'application/json' } };
       const result = await credential.authenticate(auth,source);

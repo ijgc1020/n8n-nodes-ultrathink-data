@@ -1,4 +1,13 @@
-import type { INodeType, INodeTypeDescription } from 'n8n-workflow';
+import type {
+	ICredentialsDecrypted,
+	ICredentialTestFunctions,
+	IHttpRequestOptions,
+	INodeCredentialTestResult,
+	INodeType,
+	INodeTypeDescription,
+	IRequestOptions,
+} from 'n8n-workflow';
+import { UltrathinkApi, ULTRATHINK_AUTH_CHECK_PATH } from '../../credentials/UltrathinkApi.credentials';
 
 export class UltrathinkData implements INodeType {
 	description: INodeTypeDescription = {
@@ -20,6 +29,7 @@ export class UltrathinkData implements INodeType {
 			{
 				name: 'ultrathinkApi',
 				required: true,
+				testedBy: 'ultrathinkApiTest',
 			},
 		],
 		requestDefaults: {
@@ -870,5 +880,135 @@ export class UltrathinkData implements INodeType {
 				displayOptions: { show: { operation: ['safeWebExtract'] } },
 			},
 		],
+	};
+
+	methods = {
+		credentialTest: {
+			async ultrathinkApiTest(
+				this: ICredentialTestFunctions,
+				credential: ICredentialsDecrypted,
+			): Promise<INodeCredentialTestResult> {
+				const data = credential?.data ?? {};
+				const auth = new UltrathinkApi();
+				let signed: IHttpRequestOptions;
+				try {
+					if (typeof auth.authenticate !== 'function') {
+						return { status: 'Error', message: 'Credential authenticator is unavailable.' };
+					}
+					signed = await auth.authenticate(data, {
+						baseURL: String(data.baseUrl ?? ''),
+						url: ULTRATHINK_AUTH_CHECK_PATH,
+						method: 'GET',
+						timeout: 10000,
+						disableFollowRedirect: true,
+						headers: { Accept: 'application/json' },
+					});
+				} catch (err) {
+					return {
+						status: 'Error',
+						message: err instanceof Error ? err.message : 'Invalid Ultrathink gateway credentials.',
+					};
+				}
+
+				const requestOptions: IRequestOptions = {
+					method: 'GET',
+					uri: `${signed.baseURL}${signed.url}`,
+					headers: signed.headers,
+					timeout: 10000,
+					json: true,
+					followRedirect: false,
+					followAllRedirects: false,
+					maxRedirects: 0,
+					rejectUnauthorized: true,
+					sendCredentialsOnCrossOriginRedirect: false,
+					resolveWithFullResponse: true,
+					simple: false,
+				};
+
+				let response: unknown;
+				try {
+					response = await this.helpers.request(requestOptions);
+				} catch (err) {
+					const e = err as {
+						statusCode?: number;
+						response?: { status?: number; statusCode?: number };
+						message?: string;
+					};
+					const code = e?.statusCode ?? e?.response?.status ?? e?.response?.statusCode;
+					if (code === 401 || code === 403) {
+						return {
+							status: 'Error',
+							message: 'The gateway rejected this key. Use a direct Ultrathink key for this host.',
+						};
+					}
+					return {
+						status: 'Error',
+						message: code
+							? `Gateway auth-check failed with HTTP ${code}.`
+							: (err instanceof Error ? err.message : 'Could not reach the Ultrathink gateway.'),
+					};
+				}
+
+				let statusCode: number | undefined;
+				let body: unknown = response;
+				if (response && typeof response === 'object' && !Array.isArray(response) && 'body' in response) {
+					const full = response as { statusCode?: unknown; status?: unknown; body?: unknown };
+					const rawCode =
+						typeof full.statusCode === 'number'
+							? full.statusCode
+							: typeof full.status === 'number'
+								? full.status
+								: undefined;
+					if (rawCode !== undefined && Number.isFinite(rawCode)) {
+						statusCode = rawCode;
+						body = full.body;
+					}
+				}
+
+				if (statusCode !== undefined && statusCode !== 200) {
+					if (statusCode === 401 || statusCode === 403) {
+						return {
+							status: 'Error',
+							message: 'The gateway rejected this key. Use a direct Ultrathink key for this host.',
+						};
+					}
+					return {
+						status: 'Error',
+						message: `Gateway auth-check failed with HTTP ${statusCode}.`,
+					};
+				}
+
+				if (
+					body &&
+					typeof body === 'object' &&
+					!Array.isArray(body) &&
+					Object.prototype.hasOwnProperty.call(body, 'valid') &&
+					(body as { valid?: unknown }).valid === true
+				) {
+					return {
+						status: 'OK',
+						message: 'Connection tested successfully.',
+					};
+				}
+
+				if (
+					body &&
+					typeof body === 'object' &&
+					!Array.isArray(body) &&
+					Object.prototype.hasOwnProperty.call(body, 'valid') &&
+					(body as { valid?: unknown }).valid === false
+				) {
+					return {
+						status: 'Error',
+						message: 'The gateway rejected this key. Use a direct Ultrathink key for this host.',
+					};
+				}
+
+				return {
+					status: 'Error',
+					message: 'Unexpected response from gateway base URL (expected JSON object with valid === true). Confirm the Ultrathink gateway address.',
+				};
+			},
+		},
 	};
 }

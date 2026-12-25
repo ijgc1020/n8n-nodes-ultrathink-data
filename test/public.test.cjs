@@ -55,7 +55,7 @@ test('saved gateway workflows keep their credential, node identity, host and def
   const node = managedNode.description;
   assert.equal(node.name, 'ultrathinkData');
   assert.equal(node.version, 1);
-  assert.deepEqual(node.credentials, [{ name: 'ultrathinkApi', required: true }]);
+  assert.deepEqual(node.credentials, [{ name: 'ultrathinkApi', required: true, testedBy: 'ultrathinkApiTest' }]);
   const resolved = request(managedNode, {}, {}, { $credentials: { baseUrl: custom } });
   assert.equal(resolved.url, '/v1/seo-geo-audit');
   assert.equal(resolved.baseURL, custom);
