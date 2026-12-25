@@ -83,12 +83,21 @@ test('credential check uses strict ultrathinkApiTest and fails closed on non-boo
     ['valid false', { valid: false }],
     ['valid null', { valid: null }],
     ['spoofed wrapper', { status: 'ok', body: { valid: true } }],
+    ['spoofed numeric status wrapper', { status: 200, body: { valid: true } }],
   ]) {
     const res = await runWithMock(() => ({ statusCode: 200, body }));
     assert.equal(res.result.status, 'Error', `HTTP 200 ${label} must fail closed`);
     const directRes = await runWithMock(() => body);
     assert.equal(directRes.result.status, 'Error', `Direct ${label} must fail closed`);
   }
+  assert.equal(okFull.seenOpts.maxContentLength, 65536);
+
+  // Forward-compat fallback when helpers.request is absent and helpers.httpRequest is provided
+  const fallbackRes = await testFn.call(
+    { helpers: { httpRequest: async () => ({ statusCode: 200, body: { valid: true } }) } },
+    validCred,
+  );
+  assert.equal(fallbackRes.status, 'OK');
 
   // HTTP 401, 503, 302 (both full-response and thrown error shapes) MUST fail closed
   for (const statusCode of [401, 403, 503, 302]) {
@@ -106,6 +115,106 @@ test('credential check uses strict ultrathinkApiTest and fails closed on non-boo
   );
   assert.equal(badUrlRes.status, 'Error');
   assert.equal(called, 0, 'Plaintext gateway URL must fail before sending HTTP request');
+});
+
+test('ultrathinkApiTest enforces strict statusCode/status unwrap and redacts raw apiKey from thrown errors', async () => {
+  const testFn = nodeInstance.methods?.credentialTest?.ultrathinkApiTest;
+  assert.equal(typeof testFn, 'function');
+  const testKey = 'fixture-value';
+  const validCred = { data: { baseUrl: 'https://api.eurocompliancestudio.com', apiKey: testKey } };
+  const runRequest = (handler) => testFn.call({ helpers: { request: async (opts) => handler(opts) } }, validCred);
+
+  // Rule: `statusCode` and `status` are strictly validated (integer or exact 3-digit numeric string 100-599)
+  // whenever present on `response`, even without a `body` key. Only valid `statusCode` unwraps `body`.
+  const accepted = [
+    ['numeric string statusCode 200 with body', { statusCode: '200', body: { valid: true } }],
+    ['numeric string statusCode 200 without body', { statusCode: '200', valid: true }],
+  ];
+  for (const [label, payload] of accepted) {
+    const res = await runRequest(() => payload);
+    assert.equal(res.status, 'OK', `Expected OK for ${label}`);
+  }
+
+  const rejected = [
+    ['statusCode 401 without body', { statusCode: 401, valid: true }],
+    ['numeric string statusCode 401 with body', { statusCode: '401', body: { valid: true } }],
+    ['numeric string statusCode 401 without body', { statusCode: '401', valid: true }],
+    ['status 401 without body', { status: 401, valid: true }],
+    ['numeric string status 401 with body', { status: '401', body: { valid: true } }],
+    ['numeric string status 401 without body', { status: '401', valid: true }],
+    ['statusCode 503 without body', { statusCode: 503, valid: true }],
+    ['numeric string statusCode 503 with body', { statusCode: '503', body: { valid: true } }],
+    ['spoofed numeric-string status wrapper', { status: '200', body: { valid: true } }],
+    ['non-numeric statusCode string', { statusCode: 'ok', valid: true }],
+    ['trailing chars in statusCode string', { statusCode: '200abc', body: { valid: true } }],
+    ['padded statusCode string', { statusCode: ' 200 ', body: { valid: true } }],
+    ['leading-zero statusCode string', { statusCode: '0200', body: { valid: true } }],
+    ['empty statusCode string', { statusCode: '', valid: true }],
+    ['null statusCode', { statusCode: null, valid: true }],
+    ['undefined statusCode property', { statusCode: undefined, valid: true }],
+    ['NaN statusCode', { statusCode: NaN, valid: true }],
+    ['out-of-range statusCode 0', { statusCode: 0, valid: true }],
+    ['out-of-range statusCode 999', { statusCode: 999, valid: true }],
+    ['fractional statusCode 200.5', { statusCode: 200.5, body: { valid: true } }],
+    ['non-numeric status string without body', { status: 'ok', valid: true }],
+    ['trailing chars in status string', { status: '200abc', valid: true }],
+    ['null status', { status: null, valid: true }],
+    ['conflicting statusCode 200 and status 401', { statusCode: 200, status: 401, body: { valid: true } }],
+    ['conflicting statusCode 200 and string status 401', { statusCode: 200, status: '401', body: { valid: true } }],
+    ['conflicting statusCode 200 and non-numeric status', { statusCode: 200, status: 'error', body: { valid: true } }],
+  ];
+  for (const [label, payload] of rejected) {
+    const res = await runRequest(() => payload);
+    assert.equal(res.status, 'Error', `Must fail closed for ${label}`);
+  }
+
+  // Raw err.message containing apiKey MUST NEVER be echoed; only safe allowlisted error codes or HTTP status codes are emitted
+  const rawLeak = await runRequest(() => Promise.reject(new Error(`Request failed: X-API-Key: ${testKey}`)));
+  assert.equal(rawLeak.status, 'Error');
+  assert.equal(rawLeak.message, 'Could not reach the Ultrathink gateway.');
+  assert.equal(rawLeak.message.includes(testKey), false);
+  assert.equal(rawLeak.message.includes('X-API-Key'), false);
+
+  for (const [code, buildErr] of [
+    ['ECONNREFUSED', () => Object.assign(new Error(`connect ECONNREFUSED X-API-Key=${testKey}`), { code: 'ECONNREFUSED' })],
+    ['ETIMEDOUT', () => Object.assign(new Error(`timeout sending ${testKey}`), { cause: { code: 'ETIMEDOUT' } })],
+    ['ENOTFOUND', () => Object.assign(new Error(`dns fail for ${testKey}`), { code: 'ENOTFOUND' })],
+  ]) {
+    const res = await runRequest(() => Promise.reject(buildErr()));
+    assert.equal(res.status, 'Error');
+    assert.equal(res.message, `Could not reach the Ultrathink gateway (${code}).`);
+    assert.equal(res.message.includes(testKey), false);
+  }
+
+  // Non-allowlisted error code or malformed statusCode containing apiKey MUST be redacted
+  const sneakyCode = await runRequest(() => Promise.reject(Object.assign(new Error('network fail'), { code: testKey })));
+  assert.equal(sneakyCode.status, 'Error');
+  assert.equal(sneakyCode.message, 'Could not reach the Ultrathink gateway.');
+  assert.equal(sneakyCode.message.includes(testKey), false);
+
+  const sneakyStatus = await runRequest(() => Promise.reject(Object.assign(new Error(`err ${testKey}`), { statusCode: testKey })));
+  assert.equal(sneakyStatus.status, 'Error');
+  assert.equal(sneakyStatus.message, 'Could not reach the Ultrathink gateway.');
+  assert.equal(sneakyStatus.message.includes(testKey), false);
+
+  const str401Thrown = await runRequest(() => Promise.reject(Object.assign(new Error(`401 ${testKey}`), { statusCode: '401' })));
+  assert.equal(str401Thrown.status, 'Error');
+  assert.equal(str401Thrown.message, 'The gateway rejected this key. Use a direct Ultrathink key for this host.');
+  assert.equal(str401Thrown.message.includes(testKey), false);
+
+  const nested503Thrown = await runRequest(() => Promise.reject(Object.assign(new Error(`503 ${testKey}`), { response: { status: '503' } })));
+  assert.equal(nested503Thrown.status, 'Error');
+  assert.equal(nested503Thrown.message, 'Gateway auth-check failed with HTTP 503.');
+  assert.equal(nested503Thrown.message.includes(testKey), false);
+
+  // Fallback helpers.httpRequest error messages are also redacted
+  const fallbackLeak = await testFn.call(
+    { helpers: { httpRequest: async () => { throw new Error(`HTTP helper leaked ${testKey}`); } } },
+    validCred,
+  );
+  assert.equal(fallbackLeak.status, 'Error');
+  assert.equal(fallbackLeak.message, 'Could not reach the Ultrathink gateway.');
+  assert.equal(fallbackLeak.message.includes(testKey), false);
 });
 
 test('operation IDs, defaults and conditional fields are internally consistent', () => {

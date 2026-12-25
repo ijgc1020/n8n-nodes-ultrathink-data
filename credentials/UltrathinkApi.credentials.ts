@@ -122,7 +122,13 @@ export class UltrathinkApi implements ICredentialType {
 		const cleanHeaders: Record<string, unknown> = {};
 		for (const [hk, hv] of Object.entries((request.headers || {}) as Record<string, unknown>)) {
 			const lower = hk.toLowerCase();
-			if (lower === 'x-api-key' || lower === 'x-client' || lower === 'authorization' || lower === 'proxy-authorization') continue;
+			if (
+				lower === 'x-api-key' ||
+				lower === 'x-polar-license-key' ||
+				lower === 'x-client' ||
+				lower === 'authorization' ||
+				lower === 'proxy-authorization'
+			) continue;
 			cleanHeaders[hk] = hv;
 		}
 		return {

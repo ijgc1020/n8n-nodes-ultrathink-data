@@ -254,7 +254,7 @@ test('Apex v2: UltrathinkApi blocks protocol-relative // exfil, backslash URLs, 
 			auth: { user: 'u', pass: 'p' },
 			proxy: 'http://evil.proxy:8080',
 			rejectUnauthorized: false,
-			headers: { Authorization: 'Bearer spoof', 'Proxy-Authorization': 'Basic abc', 'X-Keep': '1' },
+			headers: { Authorization: 'Bearer spoof', 'Proxy-Authorization': 'Basic abc', 'X-Polar-License-Key': 'polar-spoof', 'X-Keep': '1' },
 		},
 	);
 	assert.equal(cleaned.url, '/v1/v1?check=1', 'Must not triple-prefix /v1/v1?check=1');
@@ -263,6 +263,7 @@ test('Apex v2: UltrathinkApi blocks protocol-relative // exfil, backslash URLs, 
 	}
 	assert.equal('Authorization' in cleaned.headers, false);
 	assert.equal('Proxy-Authorization' in cleaned.headers, false);
+	assert.equal('X-Polar-License-Key' in cleaned.headers, false);
 	assert.equal(cleaned.headers['X-Keep'], '1');
 	assert.equal(cleaned.headers['X-API-Key'], 'ut_secret_key');
 	assert.equal(new UltrathinkPublicData().description.properties.find((p) => p.name === 'tokenChain').noDataExpression, true);

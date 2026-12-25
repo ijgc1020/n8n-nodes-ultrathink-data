@@ -1,6 +1,6 @@
 # Ultrathink Data for n8n
 
-Start with a commerce benchmark, run free-sandbox Decision Desk checks, compare two stores or look up public tenders. Both nodes offer the same 23 operations with zero runtime dependencies. Version 2.3.1 adds strict fail-closed `/v1/auth-check?strict=1` credential verification, sandbox-accurate Solana/Base chain scoping on the keyless node, and full optional gateway parameter parity across SEO, ATS, Google News, import duty, equity DD, and company compliance operations.
+Start with a commerce benchmark, run free-sandbox Decision Desk checks, compare two stores or look up public tenders. Both nodes offer the same 23 operations with zero runtime dependencies. Version 2.3.2 hardens fail-closed `/v1/auth-check?strict=1` credential verification with strict HTTP `statusCode`/`status` validation and credential-redacted network error reporting, alongside sandbox-accurate Solana/Base chain scoping on the keyless node and full optional gateway parameter parity across SEO, ATS, Google News, import duty, equity DD, and company compliance operations.
 
 | Choose this node | Where it sends requests | Setup |
 | --- | --- | --- |
@@ -14,12 +14,12 @@ The public node sends GET requests to the hosted gateway. Enter public data only
 Install **[n8n-nodes-ultrathink-data](https://www.npmjs.com/package/n8n-nodes-ultrathink-data)** from npm. If you run n8n in queue mode, use [manual installation](#manual-installation) on each host.
 
 1. As an instance owner or admin, open **Instance settings → Community nodes → Install**.
-2. Enter `n8n-nodes-ultrathink-data@2.3.1`. Review the [community node permissions and risks](https://docs.n8n.io/integrations/community-nodes/risks/) before installing.
+2. Enter `n8n-nodes-ultrathink-data@2.3.2`. Review the [community node permissions and risks](https://docs.n8n.io/integrations/community-nodes/risks/) before installing.
 3. Search for **Ultrathink Public Data** in the node picker and [run the benchmark](#first-run-without-a-key).
 
 ## First run without a key
 
-1. Download and import the [manual benchmark workflow](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.3.1/examples/public-benchmark.json), or connect **Manual Trigger** to **Ultrathink Public Data** in a new workflow.
+1. Download and import the [manual benchmark workflow](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.3.2/examples/public-benchmark.json), or connect **Manual Trigger** to **Ultrathink Public Data** in a new workflow.
 2. Leave **Get the UCP Benchmark** selected and run the workflow manually. This reads a stored snapshot. It starts no schedule and runs no paid Actor.
 3. Open the output and compare `data[0].measured_at_utc` with the date you need. Check `data[0].brands_audited` against `data[0].rows.length`. The outer `count` counts snapshots.
 
@@ -37,14 +37,14 @@ For a [manual installation](https://docs.n8n.io/integrations/community-nodes/ins
 
 ```sh
 mkdir -p ~/.n8n/nodes
-cd ~/.n8n/nodes && npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps --save-exact n8n-nodes-ultrathink-data@2.3.1
+cd ~/.n8n/nodes && npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps --save-exact n8n-nodes-ultrathink-data@2.3.2
 ```
 
 ### Install from a verified archive
 
-If you use pre-downloaded packages, get the compiled archive from [GitHub Releases](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/releases/tag/v2.3.1). Choose one installation method per host.
+If you use pre-downloaded packages, get the compiled archive from [GitHub Releases](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/releases/tag/v2.3.2). Choose one installation method per host.
 
-1. Download **n8n-nodes-ultrathink-data-2.3.1.tgz** and **SHA256SUMS.txt** from the release assets. Verify the archive digest before installation. The automatic source archives lack the compiled nodes.
+1. Download **n8n-nodes-ultrathink-data-2.3.2.tgz** and **SHA256SUMS.txt** from the release assets. Verify the archive digest before installation. The automatic source archives lack the compiled nodes.
 2. As the account that runs n8n, place the file in the persistent nodes directory. For the [default installation](https://docs.n8n.io/integrations/community-nodes/installation/manual-install/), use the commands below. Adjust the download path and user folder for your host.
 3. Restart n8n and any workers with the same package installed. Search the node picker for **Ultrathink Public Data** to run the benchmark or **Ultrathink Data Intelligence** to use your own gateway.
 
@@ -54,9 +54,9 @@ If you use pre-downloaded packages, get the compiled archive from [GitHub Releas
   cd ~/Downloads
   sha256sum -c SHA256SUMS.txt
   mkdir -p ~/.n8n/nodes/releases
-  cp n8n-nodes-ultrathink-data-2.3.1.tgz ~/.n8n/nodes/releases/
+  cp n8n-nodes-ultrathink-data-2.3.2.tgz ~/.n8n/nodes/releases/
   cd ~/.n8n/nodes
-  npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps ./releases/n8n-nodes-ultrathink-data-2.3.1.tgz
+  npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps ./releases/n8n-nodes-ultrathink-data-2.3.2.tgz
 )
 ```
 
@@ -73,7 +73,7 @@ Keep the archive at that path for reinstalls. The host supplies `n8n-workflow`. 
 
 **Ultrathink Public Data** has a fixed destination and never reads your saved gateway credential. If your workflow uses a custom host or requires a direct key, keep **Ultrathink Data Intelligence** and select its **Ultrathink Labs Data API** credential. A rejected key does not switch the workflow to the public node.
 
-The **Ultrathink Labs Data API** credential sends a direct key as `X-API-Key` to `https://api.eurocompliancestudio.com`. Change the base URL only for a gateway you control. The credential test calls `GET /v1/auth-check?strict=1`, which returns HTTP `401` on invalid keys, HTTP `503` on auth outages, and HTTP `200` with `valid: true` on valid keys; declarative `responseSuccessBody` rules also reject `valid` values of `false`, `'false'`, `null`, `''`, `0`, or missing `valid`. Use the final HTTPS address. The credential checks the configured origin and the effective destination before attaching the header. Cross-origin targets, plaintext HTTP, control characters, and redirects are blocked.
+The **Ultrathink Labs Data API** credential sends a direct key as `X-API-Key` to `https://api.eurocompliancestudio.com`. Change the base URL only for a gateway you control. The `ultrathinkApiTest` credential check calls `GET /v1/auth-check?strict=1`, enforces strict HTTP `200` (`statusCode`/`status` validated as an integer or exact 3-digit string, with `body` unwrapped only for valid `statusCode` envelopes), requires strict boolean `valid === true`, and redacts raw HTTP client error messages (emitting only generic gateway errors plus allowlisted network error codes). Use the final HTTPS address. The credential checks the configured origin and the effective destination before attaching the header. Cross-origin targets, plaintext HTTP, control characters, and redirects are blocked.
 
 Subscriptions through [RapidAPI](https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api/pricing) use the RapidAPI proxy. Use a separate HTTP Request node configured for that proxy and its own credential. Keep keys out of workflow JSON.
 

@@ -9,6 +9,36 @@ import type {
 } from 'n8n-workflow';
 import { UltrathinkApi, ULTRATHINK_AUTH_CHECK_PATH } from '../../credentials/UltrathinkApi.credentials';
 
+const SAFE_NETWORK_ERROR_CODES = new Set([
+	'ECONNREFUSED',
+	'ECONNRESET',
+	'ECONNABORTED',
+	'ETIMEDOUT',
+	'ESOCKETTIMEDOUT',
+	'ENOTFOUND',
+	'EAI_AGAIN',
+	'EHOSTUNREACH',
+	'ENETUNREACH',
+	'EPIPE',
+	'ERR_TLS_CERT_ALTNAME_INVALID',
+	'DEPTH_ZERO_SELF_SIGNED_CERT',
+	'SELF_SIGNED_CERT_IN_CHAIN',
+	'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+	'CERT_HAS_EXPIRED',
+	'ERR_HTTP_REQUEST_TIMEOUT',
+	'ABORT_ERR',
+]);
+
+function parseStrictHttpStatus(value: unknown): number | null {
+	if (typeof value === 'number') {
+		return Number.isInteger(value) && value >= 100 && value <= 599 ? value : null;
+	}
+	if (typeof value === 'string' && /^[1-5]\d{2}$/.test(value)) {
+		return Number(value);
+	}
+	return null;
+}
+
 export class UltrathinkData implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'Ultrathink Data Intelligence',
@@ -904,13 +934,19 @@ export class UltrathinkData implements INodeType {
 						headers: { Accept: 'application/json' },
 					});
 				} catch (err) {
+					const rawMessage = err instanceof Error ? err.message : '';
+					const rawKey = typeof data.apiKey === 'string' ? data.apiKey : '';
+					const safeMessage =
+						rawMessage && (!rawKey || !rawMessage.includes(rawKey))
+							? rawMessage
+							: 'Invalid Ultrathink gateway credentials.';
 					return {
 						status: 'Error',
-						message: err instanceof Error ? err.message : 'Invalid Ultrathink gateway credentials.',
+						message: safeMessage,
 					};
 				}
 
-				const requestOptions: IRequestOptions = {
+				const requestOptions: IRequestOptions & { maxContentLength?: number } = {
 					method: 'GET',
 					uri: `${signed.baseURL}${signed.url}`,
 					headers: signed.headers,
@@ -919,6 +955,7 @@ export class UltrathinkData implements INodeType {
 					followRedirect: false,
 					followAllRedirects: false,
 					maxRedirects: 0,
+					maxContentLength: 65536,
 					rejectUnauthorized: true,
 					sendCredentialsOnCrossOriginRedirect: false,
 					resolveWithFullResponse: true,
@@ -927,40 +964,106 @@ export class UltrathinkData implements INodeType {
 
 				let response: unknown;
 				try {
-					response = await this.helpers.request(requestOptions);
+					const helpers = this.helpers as ICredentialTestFunctions['helpers'] & {
+						httpRequest?: (opts: Record<string, unknown>) => Promise<unknown>;
+					};
+					if (typeof helpers.request === 'function') {
+						response = await helpers.request(requestOptions);
+					} else if (typeof helpers.httpRequest === 'function') {
+						response = await helpers.httpRequest({
+							method: 'GET',
+							url: `${signed.baseURL}${signed.url}`,
+							headers: signed.headers,
+							timeout: 10000,
+							json: true,
+							disableFollowRedirect: true,
+							returnFullResponse: true,
+							ignoreHttpStatusErrors: true,
+							skipSslCertificateValidation: false,
+						});
+					} else {
+						return { status: 'Error', message: 'n8n HTTP test helper is unavailable.' };
+					}
 				} catch (err) {
 					const e = err as {
-						statusCode?: number;
-						response?: { status?: number; statusCode?: number };
-						message?: string;
+						statusCode?: unknown;
+						status?: unknown;
+						code?: unknown;
+						cause?: { code?: unknown };
+						response?: { status?: unknown; statusCode?: unknown };
 					};
-					const code = e?.statusCode ?? e?.response?.status ?? e?.response?.statusCode;
-					if (code === 401 || code === 403) {
+					const httpCode =
+						parseStrictHttpStatus(e?.statusCode) ??
+						parseStrictHttpStatus(e?.status) ??
+						parseStrictHttpStatus(e?.response?.statusCode) ??
+						parseStrictHttpStatus(e?.response?.status);
+					if (httpCode === 401 || httpCode === 403) {
 						return {
 							status: 'Error',
 							message: 'The gateway rejected this key. Use a direct Ultrathink key for this host.',
 						};
 					}
+					if (httpCode !== null) {
+						return {
+							status: 'Error',
+							message: `Gateway auth-check failed with HTTP ${httpCode}.`,
+						};
+					}
+					const rawErrCode =
+						typeof e?.code === 'string'
+							? e.code
+							: typeof e?.cause?.code === 'string'
+								? e.cause.code
+								: undefined;
+					const safeErrCode =
+						rawErrCode && SAFE_NETWORK_ERROR_CODES.has(rawErrCode)
+							? rawErrCode
+							: undefined;
 					return {
 						status: 'Error',
-						message: code
-							? `Gateway auth-check failed with HTTP ${code}.`
-							: (err instanceof Error ? err.message : 'Could not reach the Ultrathink gateway.'),
+						message: safeErrCode
+							? `Could not reach the Ultrathink gateway (${safeErrCode}).`
+							: 'Could not reach the Ultrathink gateway.',
 					};
 				}
 
 				let statusCode: number | undefined;
 				let body: unknown = response;
-				if (response && typeof response === 'object' && !Array.isArray(response) && 'body' in response) {
+				if (response && typeof response === 'object' && !Array.isArray(response)) {
 					const full = response as { statusCode?: unknown; status?: unknown; body?: unknown };
-					const rawCode =
-						typeof full.statusCode === 'number'
-							? full.statusCode
-							: typeof full.status === 'number'
-								? full.status
-								: undefined;
-					if (rawCode !== undefined && Number.isFinite(rawCode)) {
-						statusCode = rawCode;
+					const hasStatusCode = 'statusCode' in full;
+					const hasStatus = 'status' in full;
+
+					if (hasStatusCode) {
+						const parsed = parseStrictHttpStatus(full.statusCode);
+						if (parsed === null) {
+							return {
+								status: 'Error',
+								message: 'Unexpected HTTP status from gateway auth-check.',
+							};
+						}
+						statusCode = parsed;
+					}
+
+					if (hasStatus) {
+						const parsedStatus = parseStrictHttpStatus(full.status);
+						if (parsedStatus === null) {
+							return {
+								status: 'Error',
+								message: 'Unexpected HTTP status from gateway auth-check.',
+							};
+						}
+						if (statusCode === undefined) {
+							statusCode = parsedStatus;
+						} else if (statusCode !== parsedStatus) {
+							return {
+								status: 'Error',
+								message: 'Unexpected HTTP status from gateway auth-check.',
+							};
+						}
+					}
+
+					if (hasStatusCode && 'body' in full) {
 						body = full.body;
 					}
 				}
