@@ -977,6 +977,8 @@ export class UltrathinkData implements INodeType {
 							timeout: 10000,
 							json: true,
 							disableFollowRedirect: true,
+							maxContentLength: 65536,
+							sendCredentialsOnCrossOriginRedirect: false,
 							returnFullResponse: true,
 							ignoreHttpStatusErrors: true,
 							skipSslCertificateValidation: false,

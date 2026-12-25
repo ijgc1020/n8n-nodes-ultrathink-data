@@ -91,13 +91,24 @@ test('credential check uses strict ultrathinkApiTest and fails closed on non-boo
     assert.equal(directRes.result.status, 'Error', `Direct ${label} must fail closed`);
   }
   assert.equal(okFull.seenOpts.maxContentLength, 65536);
+  assert.equal(okFull.seenOpts.maxRedirects, 0);
+  assert.equal(okFull.seenOpts.simple, false);
+
+  // Mutant M5 kill: prototype-inherited valid: true must fail closed
+  const inheritedValid = Object.create({ valid: true });
+  const protoRes = await runWithMock(() => ({ statusCode: 200, body: inheritedValid }));
+  assert.equal(protoRes.result.status, 'Error', 'Prototype-inherited valid:true must fail closed');
 
   // Forward-compat fallback when helpers.request is absent and helpers.httpRequest is provided
+  let seenHttpOpts = null;
   const fallbackRes = await testFn.call(
-    { helpers: { httpRequest: async () => ({ statusCode: 200, body: { valid: true } }) } },
+    { helpers: { httpRequest: async (opts) => { seenHttpOpts = opts; return { statusCode: 200, body: { valid: true } }; } } },
     validCred,
   );
   assert.equal(fallbackRes.status, 'OK');
+  assert.equal(seenHttpOpts.disableFollowRedirect, true);
+  assert.equal(seenHttpOpts.maxContentLength, 65536);
+  assert.equal(seenHttpOpts.sendCredentialsOnCrossOriginRedirect, false);
 
   // HTTP 401, 503, 302 (both full-response and thrown error shapes) MUST fail closed
   for (const statusCode of [401, 403, 503, 302]) {
