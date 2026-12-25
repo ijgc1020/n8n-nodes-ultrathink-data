@@ -43,13 +43,27 @@ export class UltrathinkApi implements ICredentialType {
 		let base: URL;
 		let destination: URL;
 		let gatewayPrefix = '';
+		let rawUrl = '';
 		try {
-			gateway = new URL(String(credentials.baseUrl));
+			const rawBase = String(credentials.baseUrl);
+			rawUrl = typeof request.url === 'string' ? request.url.trim() : '';
+			const rawUri = typeof (request as { uri?: string }).uri === 'string'
+				? String((request as { uri?: string }).uri).trim()
+				: '';
+			const path = rawUrl || rawUri;
+			if (
+				!path ||
+				/[\u0000-\u001f\u007f]/.test(rawBase) ||
+				/[\u0000-\u001f\u007f]/.test(path) ||
+				(request.baseURL && /[\u0000-\u001f\u007f]/.test(request.baseURL))
+			) {
+				throw new Error();
+			}
+			gateway = new URL(rawBase);
 			base = request.baseURL ? new URL(request.baseURL) : gateway;
 			gatewayPrefix = gateway.pathname.replace(/\/+$/, '');
 			const basePrefix = base.pathname.replace(/\/+$/, '');
-			const path = request.url || (request as { uri?: string }).uri;
-			if (!path || base.origin !== gateway.origin || basePrefix !== gatewayPrefix || base.username || base.password) {
+			if (base.origin !== gateway.origin || basePrefix !== gatewayPrefix || base.username || base.password) {
 				throw new Error();
 			}
 			if (path.startsWith('/') && !path.startsWith('//')) {
@@ -82,7 +96,9 @@ export class UltrathinkApi implements ICredentialType {
 		return {
 			...safeRequest,
 			baseURL: gateway.origin,
-			...(request.url ? { url: `${destination.pathname}${destination.search}` } : { uri: destination.href }),
+			...(rawUrl
+				? { url: `${destination.pathname}${destination.search}` }
+				: { uri: `${destination.origin}${destination.pathname}${destination.search}` }),
 			disableFollowRedirect: true,
 			sendCredentialsOnCrossOriginRedirect: false,
 			skipSslCertificateValidation: false,
@@ -93,18 +109,65 @@ export class UltrathinkApi implements ICredentialType {
 	test: ICredentialTestRequest = {
 		request: {
 			baseURL: '={{$credentials.baseUrl}}',
-			url: '/v1/auth-check',
+			url: '/v1/auth-check?strict=1',
 			method: 'GET',
 			timeout: 10000,
 			disableFollowRedirect: true,
+			json: true,
+			headers: {
+				Accept: 'application/json',
+			},
 		},
-		// The gateway can return 200 with valid=false for a rejected key.
+		// Strict mode returns HTTP 401 on invalid keys, HTTP 503 on auth outages, and
+		// HTTP 200 { valid: true } on valid keys. Because n8n's declarative responseSuccessBody
+		// rules only support exact-equality error checks (no negation operator), these rules
+		// additionally reject legacy 200 { valid: false } and common falsy/missing valid fields.
 		rules: [
 			{
 				type: 'responseSuccessBody',
 				properties: {
 					key: 'valid',
 					value: false,
+					message: 'The gateway rejected this key. Use a direct Ultrathink key for this host.',
+				},
+			},
+			{
+				type: 'responseSuccessBody',
+				properties: {
+					key: 'valid',
+					value: undefined,
+					message: 'Unexpected response from gateway base URL (missing valid flag). Confirm the Ultrathink gateway address.',
+				},
+			},
+			{
+				type: 'responseSuccessBody',
+				properties: {
+					key: 'valid',
+					value: null,
+					message: 'Unexpected response from gateway base URL (valid is null). Confirm the Ultrathink gateway address.',
+				},
+			},
+			{
+				type: 'responseSuccessBody',
+				properties: {
+					key: 'valid',
+					value: '',
+					message: 'Unexpected response from gateway base URL (empty valid flag). Confirm the Ultrathink gateway address.',
+				},
+			},
+			{
+				type: 'responseSuccessBody',
+				properties: {
+					key: 'valid',
+					value: 0,
+					message: 'Unexpected response from gateway base URL (valid is 0). Confirm the Ultrathink gateway address.',
+				},
+			},
+			{
+				type: 'responseSuccessBody',
+				properties: {
+					key: 'valid',
+					value: 'false',
 					message: 'The gateway rejected this key. Use a direct Ultrathink key for this host.',
 				},
 			},

@@ -22,18 +22,42 @@ test('package exposes the node and a matching credential without runtime depende
   }
 });
 
-test('credential check rejects valid=false even when the HTTP status is 200', () => {
+test('credential check targets strict auth-check and fails closed on non-gateway 200 bodies', () => {
   const key = credential.properties.find(f => f.name === 'apiKey');
   assert.equal(key.default, '');
   assert.equal(key.typeOptions.password, true);
   assert.equal(credential.properties[0].default, 'https://api.eurocompliancestudio.com');
   assert.equal(typeof credential.authenticate, 'function');
-  assert.equal(credential.test.request.url, '/v1/auth-check');
+  assert.equal(credential.test.request.url, '/v1/auth-check?strict=1');
   assert.equal(credential.test.request.disableFollowRedirect, true);
+  assert.equal(credential.test.request.json, true);
+  assert.deepEqual(credential.test.request.headers, { Accept: 'application/json' });
   const [rule] = credential.test.rules;
   assert.equal(rule.type, 'responseSuccessBody');
   assert.equal(rule.properties.key, 'valid');
   assert.equal(rule.properties.value, false);
+  // Simulate n8n CredentialsTester responseSuccessBody rule matching (strict === on key lookup)
+  const evaluateRules = (body) => {
+    for (const r of credential.test.rules) {
+      assert.equal(r.type, 'responseSuccessBody');
+      const val = body && typeof body === 'object' ? body[r.properties.key] : undefined;
+      if (val === r.properties.value) return { status: 'Error', message: r.properties.message };
+    }
+    return { status: 'OK' };
+  };
+  assert.equal(evaluateRules({ valid: true, pricing_url: 'https://eurocompliancestudio.com' }).status, 'OK');
+  for (const rejectedBody of [
+    { valid: false },
+    {},
+    { status: 'ok' },
+    '<html><body>200 OK</body></html>',
+    { valid: null },
+    { valid: '' },
+    { valid: 0 },
+    { valid: 'false' },
+  ]) {
+    assert.equal(evaluateRules(rejectedBody).status, 'Error', JSON.stringify(rejectedBody));
+  }
 });
 
 test('operation IDs, defaults and conditional fields are internally consistent', () => {
@@ -46,6 +70,8 @@ test('operation IDs, defaults and conditional fields are internally consistent',
   }
 });
 
+const OPTIONAL_BLANK_EXPR = /^=\{\{String\(\$parameter\["(\w+)"\] \?\? ""\)\.trim\(\) === "" \? undefined : String\(\$parameter\["(\w+)"\]\)\.trim\(\)\}\}$/;
+
 for (const [id, request] of requests) test(id + ' sends only displayed fields to one GET path', () => {
   assert.equal(request.method, 'GET');
   assert.match(request.url, /^\/v1\/(?:demo\/)?[a-z0-9-]+$/);
@@ -55,9 +81,10 @@ for (const [id, request] of requests) test(id + ' sends only displayed fields to
       assert.equal(value, '={{Number.isFinite(Number($parameter["limit"])) && Number($parameter["limit"]) >= 1 ? Math.min(40, Math.floor(Number($parameter["limit"]))) : 20}}');
       return 'limit';
     }
-    if (id === 'importDutyCalc' && key === 'base_rate_pct') {
-      assert.equal(value, '={{String($parameter["baseRatePct"] ?? "").trim() === "" ? undefined : String($parameter["baseRatePct"]).trim()}}');
-      return 'baseRatePct';
+    const optionalMatch = value.match(OPTIONAL_BLANK_EXPR);
+    if (optionalMatch) {
+      assert.equal(optionalMatch[1], optionalMatch[2], value);
+      return optionalMatch[1];
     }
     const match = value.match(/^=\{\{\$parameter\["(\w+)"\]\}\}$/);
     assert.ok(match, value);
@@ -75,21 +102,21 @@ test('public request parameters match the expected gateway names', () => {
     shopifyCatalog: ['shopify-catalog', 'limit', 'stores'],
     globalRecalls: ['global-recalls', 'gtin', 'limit', 'q', 'source'],
     bfsgStatement: ['bfsg-statement', 'company', 'email', 'lang', 'url'],
-    seoGeoAudit: ['seo-geo-audit', 'urls'],
-    atsJobs: ['ats-jobs', 'companies', 'keywords', 'limit'],
+    seoGeoAudit: ['seo-geo-audit', 'check_aux', 'urls'],
+    atsJobs: ['ats-jobs', 'companies', 'keywords', 'limit', 'remote_only'],
     enrichDomain: ['enrich-domain', 'domains'],
-    googleNews: ['google-news', 'limit', 'q', 'when'],
+    googleNews: ['google-news', 'country', 'lang', 'limit', 'q', 'when'],
     appStoreReviews: ['appstore-reviews', 'app_ids', 'countries'],
     podcastLeads: ['podcast-leads', 'keywords', 'limit'],
     substackPosts: ['substack-posts', 'limit', 'publications'],
     secForm4Buys: ['sec-form4-buys', 'filings', 'min_usd'],
     biotechCatalysts: ['biotech-catalysts', 'condition', 'limit'],
     ucpAudit: ['ucp-audit', 'url'],
-    importDutyCalc: ['import-duty-calc', 'base_rate_pct', 'dest', 'freight_usd', 'hts', 'origin', 'qty', 'value_usd'],
-    equityDd: ['demo/equity-dd', 'limit', 'ticker'],
+    importDutyCalc: ['import-duty-calc', 'base_rate_pct', 'dest', 'freight_usd', 'hts', 'keyword', 'origin', 'qty', 'value_usd'],
+    equityDd: ['demo/equity-dd', 'form_type', 'limit', 'ticker', 'transaction_type'],
     predictionEdge: ['demo/prediction-edge', 'query'],
     tokenVerdict: ['demo/token-verdict', 'address', 'chain'],
-    companyComplianceDd: ['demo/company-compliance-dd', 'country', 'q'],
+    companyComplianceDd: ['demo/company-compliance-dd', 'country', 'q', 'url', 'vat_country', 'vat_number'],
     safeWebExtract: ['demo/web-extract', 'max_chars', 'url'],
   };
   assert.equal(Object.keys(expected).length, requests.size);
@@ -107,6 +134,10 @@ test('Decision Desk free-sandbox operations expose bounded defaults and valid op
   assert.equal(eq.get('ticker').default, 'NVDA');
   assert.deepEqual(eq.get('limit').typeOptions, { minValue: 1, maxValue: 8, numberPrecision: 0 });
   assert.equal(eq.get('limit').default, 5);
+  assert.equal(eq.get('transactionType').type, 'string');
+  assert.equal(eq.get('transactionType').default, '');
+  assert.equal(eq.get('formType').type, 'string');
+  assert.equal(eq.get('formType').default, '');
 
   const pred = fieldsFor('predictionEdge');
   assert.equal(pred.get('predictionQuery').default, 'bitcoin');
@@ -120,11 +151,25 @@ test('Decision Desk free-sandbox operations expose bounded defaults and valid op
   assert.equal(comp.get('companyQuery').default, 'mistral');
   assert.equal(comp.get('registryCountry').default, 'FR');
   assert.deepEqual(comp.get('registryCountry').options.map(opt => opt.value), ['FR', 'PL', 'CZ', 'NO', 'BR', 'GLOBAL']);
+  assert.equal(comp.get('companyUrl').type, 'string');
+  assert.equal(comp.get('companyUrl').default, '');
+  assert.equal(comp.get('vatCountry').type, 'string');
+  assert.equal(comp.get('vatCountry').default, '');
+  assert.equal(comp.get('vatNumber').type, 'string');
+  assert.equal(comp.get('vatNumber').default, '');
 
   const web = fieldsFor('safeWebExtract');
   assert.equal(web.get('extractUrl').default, 'https://eurocompliancestudio.com');
   assert.equal(web.get('maxChars').default, 6000);
   assert.deepEqual(web.get('maxChars').typeOptions, { minValue: 500, maxValue: 12000, numberPrecision: 0 });
+
+  assert.equal(fieldsFor('seoGeoAudit').get('checkAux').type, 'boolean');
+  assert.equal(fieldsFor('seoGeoAudit').get('checkAux').default, true);
+  assert.equal(fieldsFor('atsJobs').get('remoteOnly').type, 'boolean');
+  assert.equal(fieldsFor('atsJobs').get('remoteOnly').default, false);
+  assert.equal(fieldsFor('googleNews').get('newsCountry').default, '');
+  assert.equal(fieldsFor('googleNews').get('newsLang').default, '');
+  assert.equal(fieldsFor('importDutyCalc').get('dutyKeyword').default, '');
 });
 
 test('importDutyCalc enforces positive valueUsd, US/UK options and optional scenario fields', () => {

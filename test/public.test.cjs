@@ -109,20 +109,24 @@ test('the SEC limit is visible only for its operation and caps older saved workf
   }
 });
 
-test('importDutyCalc omits blank baseRatePct, supports zero rate and exposes UK scenario fields', () => {
+test('importDutyCalc omits blank baseRatePct and keyword, supports zero rate and keyword lookup', () => {
   for (const type of [publicNode, managedNode]) {
     const options = type === publicNode ? {} : { $credentials: { baseUrl: custom } };
     const call = (params, input) => request(type, { operation: 'importDutyCalc', ...params }, input, options);
     assert.deepEqual(call({}).qs, {
-      hts: '8471.30.0100', value_usd: 3500, origin: 'CN', dest: 'US',
+      hts: '8471.30.0100', keyword: undefined, value_usd: 3500, origin: 'CN', dest: 'US',
       base_rate_pct: undefined, freight_usd: 0, qty: 10,
     });
     assert.equal(call({ baseRatePct: '   ' }).qs.base_rate_pct, undefined);
     assert.equal(call({ baseRatePct: '0' }).qs.base_rate_pct, '0');
     assert.equal(call({ baseRatePct: '={{ $json.rate }}' }, { rate: 0 }).qs.base_rate_pct, '0');
     assert.deepEqual(
+      call({ htsCode: '', dutyKeyword: ' laptop ' }).qs,
+      { hts: undefined, keyword: 'laptop', value_usd: 3500, origin: 'CN', dest: 'US', base_rate_pct: undefined, freight_usd: 0, qty: 10 },
+    );
+    assert.deepEqual(
       call({ destCountry: 'UK', valueUsd: 500, freightUsd: 75.5, qty: 25, baseRatePct: ' 4.5 ' }).qs,
-      { hts: '8471.30.0100', value_usd: 500, origin: 'CN', dest: 'UK', base_rate_pct: '4.5', freight_usd: 75.5, qty: 25 },
+      { hts: '8471.30.0100', keyword: undefined, value_usd: 500, origin: 'CN', dest: 'UK', base_rate_pct: '4.5', freight_usd: 75.5, qty: 25 },
     );
   }
 });
@@ -152,9 +156,21 @@ test('podcastLeads exposes a dedicated 1-15 limit (default 6) and googleNews exp
     for (const when of ['1h', '1d', '7d', '30d', '365d', 'any']) {
       assert.deepEqual(
         request(type, { operation: 'googleNews', query: 'NVIDIA', timeWindow: when, limit: 10 }, {}, options).qs,
-        { q: 'NVIDIA', when, limit: 10 },
+        { q: 'NVIDIA', when, country: undefined, lang: undefined, limit: 10 },
       );
     }
+    assert.deepEqual(
+      request(type, { operation: 'googleNews', query: 'NVIDIA', newsCountry: ' DE ', newsLang: ' de ', limit: 10 }, {}, options).qs,
+      { q: 'NVIDIA', when: '7d', country: 'DE', lang: 'de', limit: 10 },
+    );
+    assert.deepEqual(
+      request(type, { operation: 'seoGeoAudit', checkAux: false }, {}, options).qs,
+      { urls: 'https://apify.com,https://stripe.com', check_aux: false },
+    );
+    assert.deepEqual(
+      request(type, { operation: 'atsJobs', remoteOnly: true }, {}, options).qs,
+      { companies: 'greenhouse:stripe,ashby:linear', keywords: '', remote_only: true, limit: 20 },
+    );
   }
 });
 
@@ -166,7 +182,10 @@ test('Decision Desk free-sandbox operations resolve keyless defaults and express
     const eq = request(type, { operation: 'equityDd', ticker: '={{ $json.sym }}', limit: 3 }, { sym: 'AAPL' }, options);
     assert.equal(eq.baseURL, expectedBase);
     assert.equal(eq.url, '/v1/demo/equity-dd');
-    assert.deepEqual(eq.qs, { ticker: 'AAPL', limit: 3 });
+    assert.deepEqual(eq.qs, { ticker: 'AAPL', limit: 3, transaction_type: undefined, form_type: undefined });
+
+    const eqFiltered = request(type, { operation: 'equityDd', ticker: 'NVDA', limit: 5, transactionType: 'open_market_buy', formType: '4' }, {}, options);
+    assert.deepEqual(eqFiltered.qs, { ticker: 'NVDA', limit: 5, transaction_type: 'open_market_buy', form_type: '4' });
 
     const pred = request(type, { operation: 'predictionEdge', predictionQuery: '={{ $json.topic }}' }, { topic: 'fed' }, options);
     assert.equal(pred.url, '/v1/demo/prediction-edge');
@@ -182,7 +201,19 @@ test('Decision Desk free-sandbox operations resolve keyless defaults and express
 
     const comp = request(type, { operation: 'companyComplianceDd', companyQuery: 'sap', registryCountry: 'GLOBAL' }, {}, options);
     assert.equal(comp.url, '/v1/demo/company-compliance-dd');
-    assert.deepEqual(comp.qs, { q: 'sap', country: 'GLOBAL' });
+    assert.deepEqual(comp.qs, { q: 'sap', country: 'GLOBAL', url: undefined, vat_country: undefined, vat_number: undefined });
+
+    const compFull = request(type, {
+      operation: 'companyComplianceDd',
+      companyQuery: 'mistral',
+      registryCountry: 'FR',
+      companyUrl: 'https://mistral.ai',
+      vatCountry: 'DE',
+      vatNumber: 'DE123456789',
+    }, {}, options);
+    assert.deepEqual(compFull.qs, {
+      q: 'mistral', country: 'FR', url: 'https://mistral.ai', vat_country: 'DE', vat_number: 'DE123456789',
+    });
 
     const web = request(type, { operation: 'safeWebExtract', extractUrl: 'https://example.com', maxChars: 4000 }, {}, options);
     assert.equal(web.url, '/v1/demo/web-extract');
@@ -203,8 +234,14 @@ for (const { value: operation } of operations) {
     assert.deepEqual(anonymous, { ...managed, baseURL: hosted });
     assert.equal(anonymous.disableFollowRedirect, true);
     assert.deepEqual(anonymous.headers, { Accept: 'application/json' });
+    const optionalUndefined = {
+      googleNews: new Set(['country', 'lang']),
+      importDutyCalc: new Set(['base_rate_pct', 'keyword']),
+      equityDd: new Set(['transaction_type', 'form_type']),
+      companyComplianceDd: new Set(['url', 'vat_country', 'vat_number']),
+    };
     for (const [key, value] of Object.entries(anonymous.qs || {})) {
-      if (operation === 'importDutyCalc' && key === 'base_rate_pct') {
+      if (optionalUndefined[operation]?.has(key)) {
         assert.equal(value, undefined);
         continue;
       }

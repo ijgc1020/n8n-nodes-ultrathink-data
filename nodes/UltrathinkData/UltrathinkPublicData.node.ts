@@ -22,9 +22,22 @@ export class UltrathinkPublicData implements INodeType {
 			headers: { Accept: 'application/json' },
 		},
 		// Share the operation definitions only. The public node never loads a credential
-		// or inherits a user-configured destination from the managed gateway node.
-		properties: new UltrathinkData().description.properties.map((field) =>
-			field.name === 'operation' ? { ...field, default: 'ucpLeaderboard' } : field,
-		),
+		// or inherits a user-configured destination from the managed gateway node, and
+		// narrows tokenChain to the chains supported in the free keyless sandbox.
+		properties: new UltrathinkData().description.properties.map((field) => {
+			if (field.name === 'operation') {
+				return { ...field, default: 'ucpLeaderboard' };
+			}
+			if (field.name === 'tokenChain' && Array.isArray(field.options)) {
+				return {
+					...field,
+					description: 'Target chain for the free keyless token check (Solana or Base).',
+					options: field.options.filter(
+						(option) => 'value' in option && (option.value === 'solana' || option.value === 'base'),
+					),
+				};
+			}
+			return field;
+		}),
 	};
 }

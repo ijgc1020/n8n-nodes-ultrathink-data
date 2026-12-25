@@ -39,28 +39,48 @@ test('Fuzz: UltrathinkApi.authenticate enforces strict HTTPS same-origin prefix 
 		'javascript:alert(1)',
 	];
 
+	let accepted = 0;
+	let rejected = 0;
 	for (let i = 0; i < 500; i++) {
 		const baseUrl = bases[Math.floor(rng() * bases.length)];
 		const path = paths[Math.floor(rng() * paths.length)];
 		const apiKey = i % 10 === 0 ? 'bad key\n' : 'ut_valid_key_12345';
+		let out;
 		try {
-			const out = await cred.authenticate({ baseUrl, apiKey }, { baseURL: baseUrl, url: path, headers: {} });
-			const parsedBase = new URL(baseUrl);
-			assert.equal(parsedBase.protocol, 'https:');
-			assert.equal(out.baseURL, parsedBase.origin);
-			const finalUrl = new URL(out.url, out.baseURL);
-			assert.equal(finalUrl.origin, parsedBase.origin);
-			assert.equal(out.disableFollowRedirect, true);
-			assert.equal(out.sendCredentialsOnCrossOriginRedirect, false);
-			assert.equal(out.skipSslCertificateValidation, false);
-			const prefix = parsedBase.pathname.replace(/\/+$/, '');
-			if (prefix) {
-				assert.ok(finalUrl.pathname === prefix || finalUrl.pathname.startsWith(`${prefix}/`), `Prefix escape: ${finalUrl.pathname} vs ${prefix}`);
-			}
+			out = await cred.authenticate({ baseUrl, apiKey }, { baseURL: baseUrl, url: path, headers: {} });
 		} catch (err) {
+			rejected++;
 			assert.ok(err instanceof Error);
+			continue;
+		}
+		accepted++;
+		const parsedBase = new URL(baseUrl);
+		assert.equal(parsedBase.protocol, 'https:');
+		assert.equal(out.baseURL, parsedBase.origin);
+		assert.doesNotMatch(out.baseURL, /[\r\n]/);
+		assert.doesNotMatch(out.url, /[\r\n]/);
+		const finalUrl = new URL(out.url, out.baseURL);
+		assert.equal(finalUrl.origin, parsedBase.origin);
+		assert.doesNotMatch(finalUrl.href, /[\r\n]/);
+		assert.equal(out.disableFollowRedirect, true);
+		assert.equal(out.sendCredentialsOnCrossOriginRedirect, false);
+		assert.equal(out.skipSslCertificateValidation, false);
+		const prefix = parsedBase.pathname.replace(/\/+$/, '');
+		if (prefix) {
+			assert.ok(finalUrl.pathname === prefix || finalUrl.pathname.startsWith(`${prefix}/`), `Prefix escape: ${finalUrl.pathname} vs ${prefix}`);
 		}
 	}
+	assert.ok(accepted > 0, `Expected accepted > 0, got ${accepted}`);
+	assert.ok(rejected > 0, `Expected rejected > 0, got ${rejected}`);
+	assert.equal(accepted + rejected, 500);
+	// Explicit CRLF injection must be rejected rather than silently rewritten
+	await assert.rejects(
+		cred.authenticate(
+			{ baseUrl: 'https://api.eurocompliancestudio.com', apiKey: 'ut_valid_key_12345' },
+			{ baseURL: 'https://api.eurocompliancestudio.com', url: '/v1/auth-check\r\nX-Inject: 1', headers: {} },
+		),
+		/HTTPS/,
+	);
 });
 
 test('v2.3.0 per-operation limit caps match gateway OpenAPI bounds on both public and managed nodes', () => {
@@ -87,7 +107,7 @@ test('v2.3.0 per-operation limit caps match gateway OpenAPI bounds on both publi
 	}
 });
 
-test('UltrathinkApi.authenticate strips smuggled uri, deduplicates case-insensitive x-api-key, and handles /v1? mount', async () => {
+test('UltrathinkApi.authenticate strips smuggled uri, deduplicates case-insensitive x-api-key, handles /v1? mount, and validates uri-only requests', async () => {
 	const cred = new UltrathinkApi();
 	const out = await cred.authenticate(
 		{ baseUrl: 'https://proxy.example.org/v1', apiKey: 'ut_secret_key' },
@@ -103,4 +123,104 @@ test('UltrathinkApi.authenticate strips smuggled uri, deduplicates case-insensit
 	assert.equal(out.headers['X-API-Key'], 'ut_secret_key');
 	assert.equal('x-api-key' in out.headers, false, 'Lowercase duplicate x-api-key must be stripped');
 	assert.equal(out.headers['X-Custom'], 'keep');
+
+	// Valid same-origin uri-only request is accepted and keeps normalized uri without url
+	const uriOk = await cred.authenticate(
+		{ baseUrl: 'https://proxy.example.org/gateway', apiKey: 'ut_secret_key' },
+		{
+			baseURL: 'https://proxy.example.org/gateway',
+			uri: 'https://proxy.example.org/gateway/v1/auth-check?strict=1',
+			headers: { 'x-client': 'spoofed', 'X-Custom': 'keep' },
+		},
+	);
+	assert.equal('url' in uriOk, false, 'url must not be added when only uri is used');
+	assert.equal(uriOk.baseURL, 'https://proxy.example.org');
+	assert.equal(uriOk.uri, 'https://proxy.example.org/gateway/v1/auth-check?strict=1');
+	assert.doesNotMatch(uriOk.uri, /[\r\n]/);
+	assert.equal(uriOk.headers['X-API-Key'], 'ut_secret_key');
+	assert.equal(uriOk.headers['X-Client'], 'n8n-nodes-ultrathink-data');
+	assert.equal('x-client' in uriOk.headers, false);
+	assert.equal(uriOk.headers['X-Custom'], 'keep');
+
+	// Cross-origin uri-only request is rejected
+	await assert.rejects(
+		cred.authenticate(
+			{ baseUrl: 'https://proxy.example.org/gateway', apiKey: 'ut_secret_key' },
+			{
+				baseURL: 'https://proxy.example.org/gateway',
+				uri: 'https://evil.example.net/gateway/v1/auth-check?strict=1',
+				headers: {},
+			},
+		),
+		/HTTPS/,
+	);
+
+	// Prefix-escaping same-origin uri-only request is rejected
+	await assert.rejects(
+		cred.authenticate(
+			{ baseUrl: 'https://proxy.example.org/gateway', apiKey: 'ut_secret_key' },
+			{
+				baseURL: 'https://proxy.example.org/gateway',
+				uri: 'https://proxy.example.org/other/v1/auth-check?strict=1',
+				headers: {},
+			},
+		),
+		/HTTPS/,
+	);
+
+	// Whitespace-only url/uri rejected; fragment stripped on uri-only requests
+	for (const blankReq of [
+		{ baseURL: 'https://proxy.example.org/gateway', url: '   ', headers: {} },
+		{ baseURL: 'https://proxy.example.org/gateway', uri: ' \t ', headers: {} },
+	]) {
+		await assert.rejects(
+			cred.authenticate({ baseUrl: 'https://proxy.example.org/gateway', apiKey: 'ut_secret_key' }, blankReq),
+			/HTTPS/,
+		);
+	}
+	const uriFrag = await cred.authenticate(
+		{ baseUrl: 'https://proxy.example.org/gateway', apiKey: 'ut_secret_key' },
+		{
+			baseURL: 'https://proxy.example.org/gateway',
+			uri: 'https://proxy.example.org/gateway/v1/auth-check?strict=1#secret-fragment',
+			headers: {},
+		},
+	);
+	assert.equal(uriFrag.uri, 'https://proxy.example.org/gateway/v1/auth-check?strict=1');
+	assert.equal(uriFrag.uri.includes('#'), false);
+});
+
+test('v2.3.1 sandbox tokenChain scoping, companyComplianceDd optional wiring, and strict credential test', () => {
+	const publicNode = new UltrathinkPublicData();
+	const paidNode = new UltrathinkData();
+
+	const publicChains = publicNode.description.properties.find((p) => p.name === 'tokenChain');
+	const paidChains = paidNode.description.properties.find((p) => p.name === 'tokenChain');
+	assert.deepEqual(publicChains.options.map((o) => o.value), ['solana', 'base']);
+	assert.equal(publicChains.default, 'solana');
+	assert.deepEqual(paidChains.options.map((o) => o.value), ['solana', 'base', 'ethereum', 'arbitrum', 'polygon', 'bsc']);
+
+	for (const node of [publicNode, paidNode]) {
+		const compOp = node.description.properties[0].options.find((o) => o.value === 'companyComplianceDd');
+		assert.ok(compOp, 'companyComplianceDd operation must exist');
+		for (const key of ['q', 'country', 'url', 'vat_country', 'vat_number']) {
+			assert.ok(key in compOp.routing.request.qs, `companyComplianceDd missing qs.${key}`);
+		}
+		const compFields = new Set(
+			node.description.properties
+				.filter((p) => p.displayOptions?.show?.operation?.includes('companyComplianceDd'))
+				.map((p) => p.name),
+		);
+		for (const prop of ['companyQuery', 'registryCountry', 'companyUrl', 'vatCountry', 'vatNumber']) {
+			assert.ok(compFields.has(prop), `companyComplianceDd missing field ${prop}`);
+		}
+	}
+
+	const cred = new UltrathinkApi();
+	assert.equal(cred.test.request.url, '/v1/auth-check?strict=1');
+	assert.equal(cred.test.request.json, true);
+	const ruleValues = cred.test.rules.map((r) => r.properties.value);
+	assert.ok(ruleValues.includes(false), 'credential test must reject valid: false');
+	assert.ok(ruleValues.includes(undefined), 'credential test must reject missing valid field on 200 OK responses');
+	assert.ok(ruleValues.includes(null), 'credential test must reject valid: null');
 });

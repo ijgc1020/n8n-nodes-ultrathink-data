@@ -1,6 +1,6 @@
 # Ultrathink Data for n8n
 
-Start with a commerce benchmark, run free-sandbox Decision Desk checks, compare two stores or look up public tenders. Both nodes offer the same 23 operations with zero runtime dependencies. Version 2.3.0 adds five keyless Decision Desk operations (`equityDd`, `predictionEdge`, `tokenVerdict`, `companyComplianceDd` and `safeWebExtract`) alongside the 18 commerce, compliance and public-data endpoints.
+Start with a commerce benchmark, run free-sandbox Decision Desk checks, compare two stores or look up public tenders. Both nodes offer the same 23 operations with zero runtime dependencies. Version 2.3.1 adds strict fail-closed `/v1/auth-check?strict=1` credential verification, sandbox-accurate Solana/Base chain scoping on the keyless node, and full optional gateway parameter parity across SEO, ATS, Google News, import duty, equity DD, and company compliance operations.
 
 | Choose this node | Where it sends requests | Setup |
 | --- | --- | --- |
@@ -14,12 +14,12 @@ The public node sends GET requests to the hosted gateway. Enter public data only
 Install **[n8n-nodes-ultrathink-data](https://www.npmjs.com/package/n8n-nodes-ultrathink-data)** from npm. If you run n8n in queue mode, use [manual installation](#manual-installation) on each host.
 
 1. As an instance owner or admin, open **Instance settings → Community nodes → Install**.
-2. Enter `n8n-nodes-ultrathink-data@2.3.0`. Review the [community node permissions and risks](https://docs.n8n.io/integrations/community-nodes/risks/) before installing.
+2. Enter `n8n-nodes-ultrathink-data@2.3.1`. Review the [community node permissions and risks](https://docs.n8n.io/integrations/community-nodes/risks/) before installing.
 3. Search for **Ultrathink Public Data** in the node picker and [run the benchmark](#first-run-without-a-key).
 
 ## First run without a key
 
-1. Download and import the [manual benchmark workflow](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.3.0/examples/public-benchmark.json), or connect **Manual Trigger** to **Ultrathink Public Data** in a new workflow.
+1. Download and import the [manual benchmark workflow](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/blob/v2.3.1/examples/public-benchmark.json), or connect **Manual Trigger** to **Ultrathink Public Data** in a new workflow.
 2. Leave **Get the UCP Benchmark** selected and run the workflow manually. This reads a stored snapshot. It starts no schedule and runs no paid Actor.
 3. Open the output and compare `data[0].measured_at_utc` with the date you need. Check `data[0].brands_audited` against `data[0].rows.length`. The outer `count` counts snapshots.
 
@@ -37,14 +37,14 @@ For a [manual installation](https://docs.n8n.io/integrations/community-nodes/ins
 
 ```sh
 mkdir -p ~/.n8n/nodes
-cd ~/.n8n/nodes && npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps --save-exact n8n-nodes-ultrathink-data@2.3.0
+cd ~/.n8n/nodes && npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps --save-exact n8n-nodes-ultrathink-data@2.3.1
 ```
 
 ### Install from a verified archive
 
-If you use pre-downloaded packages, get the compiled archive from [GitHub Releases](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/releases/tag/v2.3.0). Choose one installation method per host.
+If you use pre-downloaded packages, get the compiled archive from [GitHub Releases](https://github.com/ijgc1020/n8n-nodes-ultrathink-data/releases/tag/v2.3.1). Choose one installation method per host.
 
-1. Download **n8n-nodes-ultrathink-data-2.3.0.tgz** and **SHA256SUMS.txt** from the release assets. Verify the archive digest before installation. The automatic source archives lack the compiled nodes.
+1. Download **n8n-nodes-ultrathink-data-2.3.1.tgz** and **SHA256SUMS.txt** from the release assets. Verify the archive digest before installation. The automatic source archives lack the compiled nodes.
 2. As the account that runs n8n, place the file in the persistent nodes directory. For the [default installation](https://docs.n8n.io/integrations/community-nodes/installation/manual-install/), use the commands below. Adjust the download path and user folder for your host.
 3. Restart n8n and any workers with the same package installed. Search the node picker for **Ultrathink Public Data** to run the benchmark or **Ultrathink Data Intelligence** to use your own gateway.
 
@@ -54,9 +54,9 @@ If you use pre-downloaded packages, get the compiled archive from [GitHub Releas
   cd ~/Downloads
   sha256sum -c SHA256SUMS.txt
   mkdir -p ~/.n8n/nodes/releases
-  cp n8n-nodes-ultrathink-data-2.3.0.tgz ~/.n8n/nodes/releases/
+  cp n8n-nodes-ultrathink-data-2.3.1.tgz ~/.n8n/nodes/releases/
   cd ~/.n8n/nodes
-  npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps ./releases/n8n-nodes-ultrathink-data-2.3.0.tgz
+  npm install --prefix "$PWD" --ignore-scripts --legacy-peer-deps ./releases/n8n-nodes-ultrathink-data-2.3.1.tgz
 )
 ```
 
@@ -73,7 +73,7 @@ Keep the archive at that path for reinstalls. The host supplies `n8n-workflow`. 
 
 **Ultrathink Public Data** has a fixed destination and never reads your saved gateway credential. If your workflow uses a custom host or requires a direct key, keep **Ultrathink Data Intelligence** and select its **Ultrathink Labs Data API** credential. A rejected key does not switch the workflow to the public node.
 
-The **Ultrathink Labs Data API** credential sends a direct key as `X-API-Key` to `https://api.eurocompliancestudio.com`. Change the base URL only for a gateway you control. The credential test calls `GET /v1/auth-check` and rejects an explicit `valid: false` response. Use the final HTTPS address. The credential checks the configured origin and the effective destination before attaching the header. Cross-origin targets, plaintext HTTP and redirects are blocked.
+The **Ultrathink Labs Data API** credential sends a direct key as `X-API-Key` to `https://api.eurocompliancestudio.com`. Change the base URL only for a gateway you control. The credential test calls `GET /v1/auth-check?strict=1`, which returns HTTP `401` on invalid keys, HTTP `503` on auth outages, and HTTP `200` with `valid: true` on valid keys; declarative `responseSuccessBody` rules also reject `valid` values of `false`, `'false'`, `null`, `''`, `0`, or missing `valid`. Use the final HTTPS address. The credential checks the configured origin and the effective destination before attaching the header. Cross-origin targets, plaintext HTTP, control characters, and redirects are blocked.
 
 Subscriptions through [RapidAPI](https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrathink-edge-data-seo-geo-api/pricing) use the RapidAPI proxy. Use a separate HTTP Request node configured for that proxy and its own credential. Keep keys out of workflow JSON.
 
@@ -89,20 +89,20 @@ Subscriptions through [RapidAPI](https://rapidapi.com/IanG-0DoZ8MW2-/api/ultrath
 | Compare stores | `ucpCompare` | Two domains and a side-by-side result |
 | Inspect a catalog | `shopifyCatalog` | Public products, prices and availability |
 | Review recall notices | `globalRecalls` | Search by keyword or use FR for GTIN. Check each candidate against its official source |
-| Estimate duties | `importDutyCalc` | Commodity code, value, origin and destination. Verify estimates independently |
-| Review search metadata | `seoGeoAudit` | Public page URLs |
-| Find open roles | `atsJobs` | ATS company slugs and keywords |
+| Estimate duties | `importDutyCalc` | Commodity code or optional `keyword`, value, origin and destination. Verify estimates independently |
+| Review search metadata | `seoGeoAudit` | Public page URLs and optional `check_aux` (default `true`) |
+| Find open roles | `atsJobs` | ATS company slugs, optional keywords and `remote_only` filter |
 | Inspect a domain | `enrichDomain` | Published contact and technology fields |
-| Follow a topic | `googleNews` | Query and time window |
+| Follow a topic | `googleNews` | Query, time window, and optional `country` / `lang` edition |
 | Read app reviews | `appStoreReviews` | App IDs and country codes |
 | Find podcast feeds | `podcastLeads` | Topic keywords |
 | Retrieve publication posts | `substackPosts` | Public newsletter URLs |
 | Review filings | `secForm4Buys` | Minimum USD value and 1–40 filings to inspect, with 20 by default. Filtering may return fewer rows. [Code P](https://www.sec.gov/edgar/searchedgar/ownershipformcodes.html) can include private purchases |
 | Search trial records | `biotechCatalysts` | Condition and result limit |
-| SEC equity due diligence | `equityDd` | Ticker (`NVDA`, `AAPL`, `MSFT`, `GOOGL`, `TSLA` in free sandbox) and 1–8 filings (`GET /v1/demo/equity-dd`) |
+| SEC equity due diligence | `equityDd` | Ticker (`NVDA`, `AAPL`, `MSFT`, `GOOGL`, `TSLA` in free sandbox), 1–8 filings, and optional `transaction_type` / `form_type` (`GET /v1/demo/equity-dd`) |
 | Prediction market edge | `predictionEdge` | Topic query (`bitcoin`, `btc`, `ethereum`, `eth`, `fed`, `ai` in free sandbox; `GET /v1/demo/prediction-edge`) |
-| Token safety verdict | `tokenVerdict` | Token address and chain (Wrapped SOL, Solana USDC, Base USDC, Base WETH in free sandbox; `GET /v1/demo/token-verdict`) |
-| Company compliance & KYB | `companyComplianceDd` | Company query (`mistral`, `sap`, `spotify`, `eurocompliancestudio` in free sandbox) and registry country (`GET /v1/demo/company-compliance-dd`) |
+| Token safety verdict | `tokenVerdict` | Token address and chain (`solana` / `base` on the keyless node; 6 chains on the managed node; `GET /v1/demo/token-verdict`) |
+| Company compliance & KYB | `companyComplianceDd` | Company query (`mistral`, `sap`, `spotify`, `eurocompliancestudio` in free sandbox), registry country, and optional `url`, `vat_country`, `vat_number` (`GET /v1/demo/company-compliance-dd`) |
 | Safe web Markdown extract | `safeWebExtract` | Public HTTPS URL (`eurocompliancestudio.com`, `example.com` in free sandbox) and 500–12,000 `max_chars` (`GET /v1/demo/web-extract`) |
 
 Check the response before forwarding any result. Route HTTP failures, empty `data`, `partial: true` or a row with `error` to review. For a list of results, use **Split Out** on `data`. The benchmark stores its rows one level deeper. The five free-sandbox Decision Desk operations return a single JSON object with a SHA-256 receipt. Treat drafts, estimates, verdicts and recall matches as review aids.
