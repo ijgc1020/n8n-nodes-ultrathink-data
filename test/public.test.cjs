@@ -189,7 +189,10 @@ test('Decision Desk free-sandbox operations resolve keyless defaults and express
 
     const pred = request(type, { operation: 'predictionEdge', predictionQuery: '={{ $json.topic }}' }, { topic: 'fed' }, options);
     assert.equal(pred.url, '/v1/demo/prediction-edge');
-    assert.deepEqual(pred.qs, { query: 'fed' });
+    assert.deepEqual(
+      pred.qs,
+      type === publicNode ? { query: 'fed' } : { query: 'fed', slug: undefined, market_id: undefined },
+    );
 
     const tok = request(type, {
       operation: 'tokenVerdict',
@@ -201,19 +204,25 @@ test('Decision Desk free-sandbox operations resolve keyless defaults and express
 
     const comp = request(type, { operation: 'companyComplianceDd', companyQuery: 'sap', registryCountry: 'GLOBAL' }, {}, options);
     assert.equal(comp.url, '/v1/demo/company-compliance-dd');
-    assert.deepEqual(comp.qs, { q: 'sap', country: 'GLOBAL', url: undefined, vat_country: undefined, vat_number: undefined });
+    assert.deepEqual(
+      comp.qs,
+      type === publicNode
+        ? { q: 'sap', country: 'GLOBAL', url: undefined }
+        : { q: 'sap', country: 'GLOBAL', url: undefined, vat_country: undefined, vat_number: undefined },
+    );
 
-    const compFull = request(type, {
+    const compWithSite = request(type, {
       operation: 'companyComplianceDd',
       companyQuery: 'mistral',
       registryCountry: 'FR',
       companyUrl: 'https://mistral.ai',
-      vatCountry: 'DE',
-      vatNumber: 'DE123456789',
     }, {}, options);
-    assert.deepEqual(compFull.qs, {
-      q: 'mistral', country: 'FR', url: 'https://mistral.ai', vat_country: 'DE', vat_number: 'DE123456789',
-    });
+    assert.deepEqual(
+      compWithSite.qs,
+      type === publicNode
+        ? { q: 'mistral', country: 'FR', url: 'https://mistral.ai' }
+        : { q: 'mistral', country: 'FR', url: 'https://mistral.ai', vat_country: undefined, vat_number: undefined },
+    );
 
     const web = request(type, { operation: 'safeWebExtract', extractUrl: 'https://example.com', maxChars: 4000 }, {}, options);
     assert.equal(web.url, '/v1/demo/web-extract');
@@ -221,24 +230,152 @@ test('Decision Desk free-sandbox operations resolve keyless defaults and express
   }
 });
 
-const operations = publicNode.description.properties[0].options;
-assert.deepEqual(operations, managedNode.description.properties[0].options);
-assert.equal(operations.length, 23);
-for (const { value: operation } of operations) {
-  test(operation + ' resolves the same public and managed request on separate hosts', () => {
+test('v2.3.3 keyless UltrathinkPublicData hides Pro-only vatCountry/vatNumber and slug/marketId while UltrathinkData exposes them', () => {
+  const publicPropNames = new Set(publicNode.description.properties.map(p => p.name));
+  const managedPropNames = new Set(managedNode.description.properties.map(p => p.name));
+  for (const paidOnly of ['vatCountry', 'vatNumber', 'slug', 'marketId']) {
+    assert.equal(publicPropNames.has(paidOnly), false, `UltrathinkPublicData must exclude ${paidOnly}`);
+    assert.equal(managedPropNames.has(paidOnly), true, `UltrathinkData must include ${paidOnly}`);
+  }
+
+  // Keyless public node never sends vat_country/vat_number even if injected into saved workflow parameters
+  const publicComp = request(publicNode, {
+    operation: 'companyComplianceDd',
+    companyQuery: 'mistral',
+    registryCountry: 'FR',
+    companyUrl: 'https://mistral.ai',
+    vatCountry: 'DE',
+    vatNumber: 'DE123456789',
+  });
+  assert.deepEqual(publicComp.qs, { q: 'mistral', country: 'FR', url: 'https://mistral.ai' });
+  assert.equal('vat_country' in publicComp.qs, false);
+  assert.equal('vat_number' in publicComp.qs, false);
+
+  // Authenticated managed node preserves full VAT parameter parity and trims optional blanks to undefined
+  const managedComp = request(managedNode, {
+    operation: 'companyComplianceDd',
+    companyQuery: 'mistral',
+    registryCountry: 'FR',
+    companyUrl: 'https://mistral.ai',
+    vatCountry: ' DE ',
+    vatNumber: ' DE123456789 ',
+  }, {}, { $credentials: { baseUrl: custom } });
+  assert.deepEqual(managedComp.qs, {
+    q: 'mistral', country: 'FR', url: 'https://mistral.ai', vat_country: 'DE', vat_number: 'DE123456789',
+  });
+  const managedCompBlankVat = request(managedNode, {
+    operation: 'companyComplianceDd',
+    companyQuery: 'mistral',
+    registryCountry: 'FR',
+    vatCountry: '   ',
+    vatNumber: '',
+  }, {}, { $credentials: { baseUrl: custom } });
+  assert.deepEqual(managedCompBlankVat.qs, {
+    q: 'mistral', country: 'FR', url: undefined, vat_country: undefined, vat_number: undefined,
+  });
+
+  // Keyless public node never sends slug/market_id on predictionEdge and omits blank query cleanly
+  const publicPredInjected = request(publicNode, {
+    operation: 'predictionEdge',
+    predictionQuery: ' bitcoin ',
+    slug: 'will-btc-hit-100k',
+    marketId: '559651',
+  });
+  assert.deepEqual(publicPredInjected.qs, { query: 'bitcoin' });
+  assert.equal('slug' in publicPredInjected.qs, false);
+  assert.equal('market_id' in publicPredInjected.qs, false);
+  assert.deepEqual(request(publicNode, { operation: 'predictionEdge', predictionQuery: '   ' }).qs, { query: undefined });
+  const publicPredField = publicNode.description.properties.find(p => p.name === 'predictionQuery');
+  assert.doesNotMatch(publicPredField.description, /Market Slug|Market ID/);
+
+  // Authenticated managed node exposes optional slug and marketId parity on predictionEdge
+  const managedPredSlug = request(managedNode, {
+    operation: 'predictionEdge',
+    predictionQuery: '',
+    slug: ' will-bitcoin-hit-100k ',
+  }, {}, { $credentials: { baseUrl: custom } });
+  assert.deepEqual(managedPredSlug.qs, { query: undefined, slug: 'will-bitcoin-hit-100k', market_id: undefined });
+
+  const managedPredMarketId = request(managedNode, {
+    operation: 'predictionEdge',
+    predictionQuery: '   ',
+    marketId: '={{ $json.id }}',
+  }, { id: '559651' }, { $credentials: { baseUrl: custom } });
+  assert.deepEqual(managedPredMarketId.qs, { query: undefined, slug: undefined, market_id: '559651' });
+
+  const managedPredBothDefaultQuery = request(managedNode, {
+    operation: 'predictionEdge',
+    slug: '={{ $json.slug }}',
+  }, { slug: 'fed-rate-cut' }, { $credentials: { baseUrl: custom } });
+  assert.deepEqual(managedPredBothDefaultQuery.qs, { query: 'bitcoin', slug: 'fed-rate-cut', market_id: undefined });
+
+  // Both nodes cap safeWebExtract maxChars at 12000 to match Gateway /v1/demo/web-extract validation
+  for (const node of [publicNode, managedNode]) {
+    const maxChars = node.description.properties.find(p => p.name === 'maxChars');
+    assert.equal(maxChars.default, 6000);
+    assert.deepEqual(maxChars.typeOptions, { minValue: 500, maxValue: 12000, numberPrecision: 0 });
+  }
+
+  // UltrathinkPublicData maintains strict 1-to-1 parity between displayed fields and qs parameters across all 23 ops
+  const [pubOpField, ...pubFields] = publicNode.description.properties;
+  const optBlankRe = /^=\{\{String\(\$parameter\["(\w+)"\] \?\? ""\)\.trim\(\) === "" \? undefined : String\(\$parameter\["(\w+)"\]\)\.trim\(\)\}\}$/;
+  for (const opt of pubOpField.options) {
+    const visible = pubFields.filter(f => f.displayOptions.show.operation.includes(opt.value)).map(f => f.name).sort();
+    const qsParams = Object.entries(opt.routing.request.qs || {}).map(([key, value]) => {
+      if (opt.value === 'secForm4Buys' && key === 'filings') return 'limit';
+      const optMatch = value.match(optBlankRe);
+      if (optMatch) {
+        assert.equal(optMatch[1], optMatch[2], value);
+        return optMatch[1];
+      }
+      const simpleMatch = value.match(/^=\{\{\$parameter\["(\w+)"\]\}\}$/);
+      assert.ok(simpleMatch, value);
+      return simpleMatch[1];
+    }).sort();
+    assert.deepEqual(qsParams, visible, `Public node qs/field mismatch on ${opt.value}`);
+  }
+});
+
+const publicOperations = publicNode.description.properties[0].options;
+const managedOperations = managedNode.description.properties[0].options;
+const paidOnlyQsByOp = {
+  companyComplianceDd: new Set(['vat_country', 'vat_number']),
+  predictionEdge: new Set(['slug', 'market_id']),
+};
+assert.equal(publicOperations.length, 23);
+assert.equal(managedOperations.length, 23);
+assert.deepEqual(
+  publicOperations.map(({ name, value, action, routing }) => ({ name, value, action, method: routing.request.method, url: routing.request.url })),
+  managedOperations.map(({ name, value, action, routing }) => ({ name, value, action, method: routing.request.method, url: routing.request.url })),
+);
+for (const { value: operation } of publicOperations) {
+  test(operation + ' resolves the expected public and managed request on separate hosts', () => {
     const managed = request(managedNode, { operation }, {}, { $credentials: { baseUrl: custom } });
     const anonymous = request(publicNode, { operation });
     assert.equal(managed.baseURL, custom);
     assert.equal(anonymous.method, 'GET');
     assert.match(anonymous.url, /^\/v1\/(?:demo\/)?[a-z0-9-]+$/);
-    assert.deepEqual(anonymous, { ...managed, baseURL: hosted });
+    const paidOnly = paidOnlyQsByOp[operation];
+    if (paidOnly) {
+      for (const key of paidOnly) {
+        assert.equal(key in managed.qs, true, `${operation} managed qs should include ${key}`);
+        assert.equal(managed.qs[key], undefined, `${operation} managed default ${key} should be undefined`);
+        assert.equal(key in anonymous.qs, false, `${operation} public qs must omit ${key}`);
+      }
+      const filteredManagedQs = Object.fromEntries(
+        Object.entries(managed.qs).filter(([key]) => !paidOnly.has(key)),
+      );
+      assert.deepEqual(anonymous, { ...managed, baseURL: hosted, qs: filteredManagedQs });
+    } else {
+      assert.deepEqual(anonymous, { ...managed, baseURL: hosted });
+    }
     assert.equal(anonymous.disableFollowRedirect, true);
     assert.deepEqual(anonymous.headers, { Accept: 'application/json' });
     const optionalUndefined = {
       googleNews: new Set(['country', 'lang']),
       importDutyCalc: new Set(['base_rate_pct', 'keyword']),
       equityDd: new Set(['transaction_type', 'form_type']),
-      companyComplianceDd: new Set(['url', 'vat_country', 'vat_number']),
+      companyComplianceDd: new Set(['url']),
     };
     for (const [key, value] of Object.entries(anonymous.qs || {})) {
       if (optionalUndefined[operation]?.has(key)) {

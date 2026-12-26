@@ -282,7 +282,7 @@ test('public request parameters match the expected gateway names', () => {
     ucpAudit: ['ucp-audit', 'url'],
     importDutyCalc: ['import-duty-calc', 'base_rate_pct', 'dest', 'freight_usd', 'hts', 'keyword', 'origin', 'qty', 'value_usd'],
     equityDd: ['demo/equity-dd', 'form_type', 'limit', 'ticker', 'transaction_type'],
-    predictionEdge: ['demo/prediction-edge', 'query'],
+    predictionEdge: ['demo/prediction-edge', 'market_id', 'query', 'slug'],
     tokenVerdict: ['demo/token-verdict', 'address', 'chain'],
     companyComplianceDd: ['demo/company-compliance-dd', 'country', 'q', 'url', 'vat_country', 'vat_number'],
     safeWebExtract: ['demo/web-extract', 'max_chars', 'url'],
@@ -309,6 +309,10 @@ test('Decision Desk free-sandbox operations expose bounded defaults and valid op
 
   const pred = fieldsFor('predictionEdge');
   assert.equal(pred.get('predictionQuery').default, 'bitcoin');
+  assert.equal(pred.get('slug').type, 'string');
+  assert.equal(pred.get('slug').default, '');
+  assert.equal(pred.get('marketId').type, 'string');
+  assert.equal(pred.get('marketId').default, '');
 
   const tok = fieldsFor('tokenVerdict');
   assert.equal(tok.get('tokenAddress').default, 'So11111111111111111111111111111111111111112');
@@ -329,6 +333,7 @@ test('Decision Desk free-sandbox operations expose bounded defaults and valid op
   const web = fieldsFor('safeWebExtract');
   assert.equal(web.get('extractUrl').default, 'https://eurocompliancestudio.com');
   assert.equal(web.get('maxChars').default, 6000);
+  // Gateway /v1/demo/web-extract enforces decisionInput(..., 'demo') max_chars <= 12000 even for Pro keys.
   assert.deepEqual(web.get('maxChars').typeOptions, { minValue: 500, maxValue: 12000, numberPrecision: 0 });
 
   assert.equal(fieldsFor('seoGeoAudit').get('checkAux').type, 'boolean');

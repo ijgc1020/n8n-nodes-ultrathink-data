@@ -190,7 +190,7 @@ test('UltrathinkApi.authenticate strips smuggled uri, deduplicates case-insensit
 	assert.equal(uriFrag.uri.includes('#'), false);
 });
 
-test('v2.3.1 sandbox tokenChain scoping, companyComplianceDd optional wiring, and strict credential test', () => {
+test('v2.3.3 sandbox tokenChain/VAT/predictionEdge scoping, managed Pro parity, and strict credential test', () => {
 	const publicNode = new UltrathinkPublicData();
 	const paidNode = new UltrathinkData();
 
@@ -200,21 +200,45 @@ test('v2.3.1 sandbox tokenChain scoping, companyComplianceDd optional wiring, an
 	assert.equal(publicChains.default, 'solana');
 	assert.deepEqual(paidChains.options.map((o) => o.value), ['solana', 'base', 'ethereum', 'arbitrum', 'polygon', 'bsc']);
 
-	for (const node of [publicNode, paidNode]) {
-		const compOp = node.description.properties[0].options.find((o) => o.value === 'companyComplianceDd');
-		assert.ok(compOp, 'companyComplianceDd operation must exist');
-		for (const key of ['q', 'country', 'url', 'vat_country', 'vat_number']) {
-			assert.ok(key in compOp.routing.request.qs, `companyComplianceDd missing qs.${key}`);
-		}
-		const compFields = new Set(
-			node.description.properties
-				.filter((p) => p.displayOptions?.show?.operation?.includes('companyComplianceDd'))
-				.map((p) => p.name),
-		);
-		for (const prop of ['companyQuery', 'registryCountry', 'companyUrl', 'vatCountry', 'vatNumber']) {
-			assert.ok(compFields.has(prop), `companyComplianceDd missing field ${prop}`);
-		}
-	}
+	const paidCompOp = paidNode.description.properties[0].options.find((o) => o.value === 'companyComplianceDd');
+	assert.ok(paidCompOp, 'paid companyComplianceDd operation must exist');
+	assert.deepEqual(Object.keys(paidCompOp.routing.request.qs).sort(), ['country', 'q', 'url', 'vat_country', 'vat_number']);
+	const paidCompFields = new Set(
+		paidNode.description.properties
+			.filter((p) => p.displayOptions?.show?.operation?.includes('companyComplianceDd'))
+			.map((p) => p.name),
+	);
+	assert.deepEqual([...paidCompFields].sort(), ['companyQuery', 'companyUrl', 'registryCountry', 'vatCountry', 'vatNumber']);
+
+	const publicCompOp = publicNode.description.properties[0].options.find((o) => o.value === 'companyComplianceDd');
+	assert.ok(publicCompOp, 'public companyComplianceDd operation must exist');
+	assert.deepEqual(Object.keys(publicCompOp.routing.request.qs).sort(), ['country', 'q', 'url']);
+	const publicCompFields = new Set(
+		publicNode.description.properties
+			.filter((p) => p.displayOptions?.show?.operation?.includes('companyComplianceDd'))
+			.map((p) => p.name),
+	);
+	assert.deepEqual([...publicCompFields].sort(), ['companyQuery', 'companyUrl', 'registryCountry']);
+
+	const paidPredOp = paidNode.description.properties[0].options.find((o) => o.value === 'predictionEdge');
+	assert.ok(paidPredOp, 'paid predictionEdge operation must exist');
+	assert.deepEqual(Object.keys(paidPredOp.routing.request.qs).sort(), ['market_id', 'query', 'slug']);
+	const paidPredFields = new Set(
+		paidNode.description.properties
+			.filter((p) => p.displayOptions?.show?.operation?.includes('predictionEdge'))
+			.map((p) => p.name),
+	);
+	assert.deepEqual([...paidPredFields].sort(), ['marketId', 'predictionQuery', 'slug']);
+
+	const publicPredOp = publicNode.description.properties[0].options.find((o) => o.value === 'predictionEdge');
+	assert.ok(publicPredOp, 'public predictionEdge operation must exist');
+	assert.deepEqual(Object.keys(publicPredOp.routing.request.qs).sort(), ['query']);
+	const publicPredFields = new Set(
+		publicNode.description.properties
+			.filter((p) => p.displayOptions?.show?.operation?.includes('predictionEdge'))
+			.map((p) => p.name),
+	);
+	assert.deepEqual([...publicPredFields].sort(), ['predictionQuery']);
 
 	const cred = new UltrathinkApi();
 	assert.equal(ULTRATHINK_AUTH_CHECK_PATH, '/v1/auth-check?strict=1');
