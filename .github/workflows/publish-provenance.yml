@@ -36,7 +36,7 @@ jobs:
           mkdir assets
           npm pack --ignore-scripts --pack-destination assets
           ver=$(node -p "const p=require('./package.json'); p.name+'@'+p.version")
-          cd assets
+          cd assets || exit 1
           tar -tzf ./*.tgz > /dev/null
           if [ "${GITHUB_REF_TYPE}" = "tag" ] || ! npm view "$ver" version >/dev/null 2>&1; then
             npm publish --access public --dry-run --ignore-scripts ./*.tgz

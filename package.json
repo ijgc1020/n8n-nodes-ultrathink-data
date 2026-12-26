@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-ultrathink-data",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "description": "Compare stores and check recalls, SEO, tenders and SEC filings in n8n. Start without a key or connect your own Ultrathink gateway.",
   "keywords": [
     "n8n-community-node-package",

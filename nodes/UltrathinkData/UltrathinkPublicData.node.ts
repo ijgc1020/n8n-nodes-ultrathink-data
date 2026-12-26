@@ -28,8 +28,9 @@ export class UltrathinkPublicData implements INodeType {
 			headers: { Accept: 'application/json' },
 		},
 		// Share the operation definitions only. The public node never loads a credential
-		// or inherits a user-configured destination from the managed gateway node, narrows
-		// tokenChain to the chains supported in the free keyless sandbox, and strips
+		// or inherits a user-configured destination from the managed gateway node, keeps
+		// safeWebExtract on the keyless /v1/demo/web-extract sandbox (max 12,000 chars),
+		// narrows tokenChain to the chains supported in the free keyless sandbox, and strips
 		// Pro-only parameters (vatCountry/vatNumber, slug/marketId) that return HTTP 402
 		// without a Pro key.
 		properties: new UltrathinkData().description.properties
@@ -40,12 +41,23 @@ export class UltrathinkPublicData implements INodeType {
 						...field,
 						default: 'ucpLeaderboard',
 						options: field.options.map((option) => {
-							if (
-								!('value' in option) ||
-								typeof option.value !== 'string' ||
-								!(option.value in PAID_ONLY_QS) ||
-								!option.routing?.request?.qs
-							) {
+							if (!('value' in option) || typeof option.value !== 'string') {
+								return option;
+							}
+							if (option.value === 'safeWebExtract' && option.routing?.request) {
+								return {
+									...option,
+									name: 'Extract Clean Web Markdown (Free Sandbox)',
+									routing: {
+										...option.routing,
+										request: {
+											...option.routing.request,
+											url: '/v1/demo/web-extract',
+										},
+									},
+								};
+							}
+							if (!(option.value in PAID_ONLY_QS) || !option.routing?.request?.qs) {
 								return option;
 							}
 							const blocked = PAID_ONLY_QS[option.value];
@@ -70,6 +82,26 @@ export class UltrathinkPublicData implements INodeType {
 						...field,
 						description:
 							'Keyword to match an active Polymarket market. Free sandbox covers bitcoin, btc, ethereum, eth, fed and ai.',
+					};
+				}
+				if (field.name === 'extractUrl') {
+					return {
+						...field,
+						description:
+							'Public HTTPS URL to extract as Markdown. Free sandbox covers eurocompliancestudio.com and example.com.',
+					};
+				}
+				if (field.name === 'maxChars') {
+					return {
+						...field,
+						typeOptions: {
+							...field.typeOptions,
+							minValue: 500,
+							maxValue: 12000,
+							numberPrecision: 0,
+						},
+						description:
+							'Maximum Markdown length in characters (500–12,000; enforced by /v1/demo/web-extract).',
 					};
 				}
 				if (field.name === 'tokenChain' && Array.isArray(field.options)) {

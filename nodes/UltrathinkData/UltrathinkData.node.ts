@@ -396,13 +396,13 @@ export class UltrathinkData implements INodeType {
 						},
 					},
 					{
-						name: 'Extract Clean Web Markdown (Free Sandbox)',
+						name: 'Extract Clean Web Markdown',
 						value: 'safeWebExtract',
 						action: 'Convert a public HTTPS URL to injection-screened Markdown',
 						routing: {
 							request: {
 								method: 'GET',
-								url: '/v1/demo/web-extract',
+								url: '/v1/x402/web-extract',
 								qs: {
 									url: '={{$parameter["extractUrl"]}}',
 									max_chars: '={{$parameter["maxChars"]}}',
@@ -630,7 +630,7 @@ export class UltrathinkData implements INodeType {
 				name: 'valueUsd',
 				type: 'number',
 				default: 3500,
-				typeOptions: { minValue: 0.01, numberPrecision: 2 },
+				typeOptions: { minValue: 0.01, maxValue: 999999999999, numberPrecision: 2 },
 				displayOptions: { show: { operation: ['importDutyCalc'] } },
 			},
 			{
@@ -665,7 +665,7 @@ export class UltrathinkData implements INodeType {
 				name: 'freightUsd',
 				type: 'number',
 				default: 0,
-				typeOptions: { minValue: 0, numberPrecision: 2 },
+				typeOptions: { minValue: 0, maxValue: 999999999999, numberPrecision: 2 },
 				description: 'Optional international freight and insurance in USD. Included in the UK customs basis.',
 				displayOptions: { show: { operation: ['importDutyCalc'] } },
 			},
@@ -917,7 +917,7 @@ export class UltrathinkData implements INodeType {
 				type: 'string',
 				default: 'https://eurocompliancestudio.com',
 				placeholder: 'https://eurocompliancestudio.com',
-				description: 'Public HTTPS URL to extract as Markdown. Free sandbox covers eurocompliancestudio.com and example.com.',
+				description: 'Public HTTPS URL to extract as Markdown via /v1/x402/web-extract (any public HTTPS site with a Pro key).',
 				displayOptions: { show: { operation: ['safeWebExtract'] } },
 			},
 			{
@@ -925,8 +925,8 @@ export class UltrathinkData implements INodeType {
 				name: 'maxChars',
 				type: 'number',
 				default: 6000,
-				typeOptions: { minValue: 500, maxValue: 12000, numberPrecision: 0 },
-				description: 'Maximum Markdown length in characters (500–12,000; enforced by /v1/demo/web-extract).',
+				typeOptions: { minValue: 500, maxValue: 50000, numberPrecision: 0 },
+				description: 'Maximum Markdown length in characters (500–50,000 on /v1/x402/web-extract).',
 				displayOptions: { show: { operation: ['safeWebExtract'] } },
 			},
 		],
@@ -983,6 +983,7 @@ export class UltrathinkData implements INodeType {
 				};
 
 				let response: unknown;
+				let usedHttpRequest = false;
 				try {
 					const helpers = this.helpers as ICredentialTestFunctions['helpers'] & {
 						httpRequest?: (opts: Record<string, unknown>) => Promise<unknown>;
@@ -990,6 +991,7 @@ export class UltrathinkData implements INodeType {
 					if (typeof helpers.request === 'function') {
 						response = await helpers.request(requestOptions);
 					} else if (typeof helpers.httpRequest === 'function') {
+						usedHttpRequest = true;
 						response = await helpers.httpRequest({
 							method: 'GET',
 							url: `${signed.baseURL}${signed.url}`,
@@ -1085,7 +1087,7 @@ export class UltrathinkData implements INodeType {
 						}
 					}
 
-					if (hasStatusCode && 'body' in full) {
+					if ((hasStatusCode || (usedHttpRequest && hasStatus)) && 'body' in full) {
 						body = full.body;
 					}
 				}

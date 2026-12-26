@@ -292,3 +292,20 @@ test('Apex v2: UltrathinkApi blocks protocol-relative // exfil, backslash URLs, 
 	assert.equal(cleaned.headers['X-API-Key'], 'ut_secret_key');
 	assert.equal(new UltrathinkPublicData().description.properties.find((p) => p.name === 'tokenChain').noDataExpression, true);
 });
+
+test('v2.3.4 Pro safeWebExtract route/limit scoping and importDutyCalc maxValue bounds', () => {
+	const publicNode = new UltrathinkPublicData();
+	const paidNode = new UltrathinkData();
+
+	const publicWebOp = publicNode.description.properties[0].options.find((o) => o.value === 'safeWebExtract');
+	const paidWebOp = paidNode.description.properties[0].options.find((o) => o.value === 'safeWebExtract');
+	assert.equal(publicWebOp.routing.request.url, '/v1/demo/web-extract');
+	assert.equal(paidWebOp.routing.request.url, '/v1/x402/web-extract');
+	assert.equal(publicNode.description.properties.find((p) => p.name === 'maxChars').typeOptions.maxValue, 12000);
+	assert.equal(paidNode.description.properties.find((p) => p.name === 'maxChars').typeOptions.maxValue, 50000);
+
+	for (const node of [publicNode, paidNode]) {
+		assert.equal(node.description.properties.find((p) => p.name === 'valueUsd').typeOptions.maxValue, 999999999999);
+		assert.equal(node.description.properties.find((p) => p.name === 'freightUsd').typeOptions.maxValue, 999999999999);
+	}
+});

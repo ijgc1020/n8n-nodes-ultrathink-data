@@ -228,6 +228,36 @@ test('ultrathinkApiTest enforces strict statusCode/status unwrap and redacts raw
   assert.equal(fallbackLeak.message.includes(testKey), false);
 });
 
+test('ultrathinkApiTest unwraps { status, body } envelopes from helpers.httpRequest while staying fail-closed', async () => {
+  const testFn = nodeInstance.methods?.credentialTest?.ultrathinkApiTest;
+  assert.equal(typeof testFn, 'function');
+  const validCred = { data: { baseUrl: 'https://api.eurocompliancestudio.com', apiKey: 'fixture-value' } };
+  const runHttpRequest = (handler) => testFn.call({ helpers: { httpRequest: async (opts) => handler(opts) } }, validCred);
+
+  for (const [label, payload] of [
+    ['numeric status 200 with body', { status: 200, body: { valid: true } }],
+    ['numeric string status 200 with body', { status: '200', body: { valid: true } }],
+    ['matching statusCode 200 and status 200 with body', { statusCode: 200, status: 200, body: { valid: true } }],
+  ]) {
+    const res = await runHttpRequest(() => payload);
+    assert.equal(res.status, 'OK', `Expected OK for helpers.httpRequest ${label}`);
+  }
+
+  for (const [label, payload] of [
+    ['status 200 with valid false', { status: 200, body: { valid: false } }],
+    ['status 200 with string valid', { status: 200, body: { valid: 'true' } }],
+    ['status 200 with nested spoofed wrapper', { status: 200, body: { status: 200, body: { valid: true } } }],
+    ['status 200 with prototype-inherited valid', { status: 200, body: Object.create({ valid: true }) }],
+    ['status 401 with valid true body', { status: 401, body: { valid: true } }],
+    ['status 503 with valid true body', { status: 503, body: { valid: true } }],
+    ['contradictory statusCode 200 and status 401', { statusCode: 200, status: 401, body: { valid: true } }],
+    ['non-numeric status string', { status: 'ok', body: { valid: true } }],
+  ]) {
+    const res = await runHttpRequest(() => payload);
+    assert.equal(res.status, 'Error', `Must fail closed for helpers.httpRequest ${label}`);
+  }
+});
+
 test('operation IDs, defaults and conditional fields are internally consistent', () => {
   assert.equal(requests.size, 23);
   assert.equal(operation.options.length, requests.size);
@@ -242,7 +272,7 @@ const OPTIONAL_BLANK_EXPR = /^=\{\{String\(\$parameter\["(\w+)"\] \?\? ""\)\.tri
 
 for (const [id, request] of requests) test(id + ' sends only displayed fields to one GET path', () => {
   assert.equal(request.method, 'GET');
-  assert.match(request.url, /^\/v1\/(?:demo\/)?[a-z0-9-]+$/);
+  assert.match(request.url, /^\/v1\/(?:(?:demo|x402)\/)?[a-z0-9-]+$/);
   const visible = fields.filter(field => field.displayOptions.show.operation.includes(id));
   const params = Object.entries(request.qs || {}).map(([key, value]) => {
     if (id === 'secForm4Buys' && key === 'filings') {
@@ -285,7 +315,7 @@ test('public request parameters match the expected gateway names', () => {
     predictionEdge: ['demo/prediction-edge', 'market_id', 'query', 'slug'],
     tokenVerdict: ['demo/token-verdict', 'address', 'chain'],
     companyComplianceDd: ['demo/company-compliance-dd', 'country', 'q', 'url', 'vat_country', 'vat_number'],
-    safeWebExtract: ['demo/web-extract', 'max_chars', 'url'],
+    safeWebExtract: ['x402/web-extract', 'max_chars', 'url'],
   };
   assert.equal(Object.keys(expected).length, requests.size);
   for (const [op, [endpoint, ...keys]] of Object.entries(expected)) {
@@ -333,8 +363,8 @@ test('Decision Desk free-sandbox operations expose bounded defaults and valid op
   const web = fieldsFor('safeWebExtract');
   assert.equal(web.get('extractUrl').default, 'https://eurocompliancestudio.com');
   assert.equal(web.get('maxChars').default, 6000);
-  // Gateway /v1/demo/web-extract enforces decisionInput(..., 'demo') max_chars <= 12000 even for Pro keys.
-  assert.deepEqual(web.get('maxChars').typeOptions, { minValue: 500, maxValue: 12000, numberPrecision: 0 });
+  // Authenticated UltrathinkData routes safeWebExtract to /v1/x402/web-extract (Pro/Polar key bypasses x402; max_chars <= 50000).
+  assert.deepEqual(web.get('maxChars').typeOptions, { minValue: 500, maxValue: 50000, numberPrecision: 0 });
 
   assert.equal(fieldsFor('seoGeoAudit').get('checkAux').type, 'boolean');
   assert.equal(fieldsFor('seoGeoAudit').get('checkAux').default, true);
@@ -350,6 +380,8 @@ test('importDutyCalc enforces positive valueUsd, US/UK options and optional scen
     fields.filter(field => field.displayOptions.show.operation.includes('importDutyCalc')).map(field => [field.name, field]),
   );
   assert.equal(dutyFields.get('valueUsd').typeOptions.minValue, 0.01);
+  assert.equal(dutyFields.get('valueUsd').typeOptions.maxValue, 999999999999);
+  assert.ok(dutyFields.get('valueUsd').typeOptions.maxValue < 1e12);
   assert.equal(dutyFields.get('valueUsd').typeOptions.numberPrecision, 2);
   assert.equal(dutyFields.get('destCountry').type, 'options');
   assert.equal(dutyFields.get('destCountry').default, 'US');
@@ -359,6 +391,8 @@ test('importDutyCalc enforces positive valueUsd, US/UK options and optional scen
   assert.equal(dutyFields.get('freightUsd').type, 'number');
   assert.equal(dutyFields.get('freightUsd').default, 0);
   assert.equal(dutyFields.get('freightUsd').typeOptions.minValue, 0);
+  assert.equal(dutyFields.get('freightUsd').typeOptions.maxValue, 999999999999);
+  assert.ok(dutyFields.get('freightUsd').typeOptions.maxValue < 1e12);
   assert.equal(dutyFields.get('qty').type, 'number');
   assert.equal(dutyFields.get('qty').default, 10);
   assert.equal(dutyFields.get('qty').typeOptions.minValue, 1);

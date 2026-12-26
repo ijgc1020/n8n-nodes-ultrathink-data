@@ -225,7 +225,7 @@ test('Decision Desk free-sandbox operations resolve keyless defaults and express
     );
 
     const web = request(type, { operation: 'safeWebExtract', extractUrl: 'https://example.com', maxChars: 4000 }, {}, options);
-    assert.equal(web.url, '/v1/demo/web-extract');
+    assert.equal(web.url, type === publicNode ? '/v1/demo/web-extract' : '/v1/x402/web-extract');
     assert.deepEqual(web.qs, { url: 'https://example.com', max_chars: 4000 });
   }
 });
@@ -309,11 +309,30 @@ test('v2.3.3 keyless UltrathinkPublicData hides Pro-only vatCountry/vatNumber an
   }, { slug: 'fed-rate-cut' }, { $credentials: { baseUrl: custom } });
   assert.deepEqual(managedPredBothDefaultQuery.qs, { query: 'bitcoin', slug: 'fed-rate-cut', market_id: undefined });
 
-  // Both nodes cap safeWebExtract maxChars at 12000 to match Gateway /v1/demo/web-extract validation
+  // Keyless UltrathinkPublicData stays strictly on /v1/demo/web-extract (maxChars <= 12000),
+  // while authenticated UltrathinkData routes safeWebExtract to /v1/x402/web-extract (maxChars <= 50000).
+  const publicMaxChars = publicNode.description.properties.find(p => p.name === 'maxChars');
+  assert.equal(publicMaxChars.default, 6000);
+  assert.deepEqual(publicMaxChars.typeOptions, { minValue: 500, maxValue: 12000, numberPrecision: 0 });
+
+  const managedMaxChars = managedNode.description.properties.find(p => p.name === 'maxChars');
+  assert.equal(managedMaxChars.default, 6000);
+  assert.deepEqual(managedMaxChars.typeOptions, { minValue: 500, maxValue: 50000, numberPrecision: 0 });
+
+  const managedWebFull = request(managedNode, {
+    operation: 'safeWebExtract',
+    extractUrl: 'https://docs.example.com/guide',
+    maxChars: 50000,
+  }, {}, { $credentials: { baseUrl: custom } });
+  assert.equal(managedWebFull.url, '/v1/x402/web-extract');
+  assert.deepEqual(managedWebFull.qs, { url: 'https://docs.example.com/guide', max_chars: 50000 });
+
+  // Both nodes bound importDutyCalc valueUsd and freightUsd strictly below gateway OpenAPI 1e12 limit
   for (const node of [publicNode, managedNode]) {
-    const maxChars = node.description.properties.find(p => p.name === 'maxChars');
-    assert.equal(maxChars.default, 6000);
-    assert.deepEqual(maxChars.typeOptions, { minValue: 500, maxValue: 12000, numberPrecision: 0 });
+    const valueUsd = node.description.properties.find(p => p.name === 'valueUsd');
+    const freightUsd = node.description.properties.find(p => p.name === 'freightUsd');
+    assert.deepEqual(valueUsd.typeOptions, { minValue: 0.01, maxValue: 999999999999, numberPrecision: 2 });
+    assert.deepEqual(freightUsd.typeOptions, { minValue: 0, maxValue: 999999999999, numberPrecision: 2 });
   }
 
   // UltrathinkPublicData maintains strict 1-to-1 parity between displayed fields and qs parameters across all 23 ops
@@ -345,9 +364,23 @@ const paidOnlyQsByOp = {
 assert.equal(publicOperations.length, 23);
 assert.equal(managedOperations.length, 23);
 assert.deepEqual(
-  publicOperations.map(({ name, value, action, routing }) => ({ name, value, action, method: routing.request.method, url: routing.request.url })),
-  managedOperations.map(({ name, value, action, routing }) => ({ name, value, action, method: routing.request.method, url: routing.request.url })),
+  publicOperations.map(({ name, value, action, routing }) => ({
+    name: value === 'safeWebExtract' ? 'safeWebExtract' : name,
+    value,
+    action,
+    method: routing.request.method,
+    url: value === 'safeWebExtract' ? '/v1/demo/web-extract' : routing.request.url,
+  })),
+  managedOperations.map(({ name, value, action, routing }) => ({
+    name: value === 'safeWebExtract' ? 'safeWebExtract' : name,
+    value,
+    action,
+    method: routing.request.method,
+    url: value === 'safeWebExtract' ? '/v1/demo/web-extract' : routing.request.url,
+  })),
 );
+assert.equal(publicOperations.find(o => o.value === 'safeWebExtract').routing.request.url, '/v1/demo/web-extract');
+assert.equal(managedOperations.find(o => o.value === 'safeWebExtract').routing.request.url, '/v1/x402/web-extract');
 for (const { value: operation } of publicOperations) {
   test(operation + ' resolves the expected public and managed request on separate hosts', () => {
     const managed = request(managedNode, { operation }, {}, { $credentials: { baseUrl: custom } });
@@ -366,6 +399,10 @@ for (const { value: operation } of publicOperations) {
         Object.entries(managed.qs).filter(([key]) => !paidOnly.has(key)),
       );
       assert.deepEqual(anonymous, { ...managed, baseURL: hosted, qs: filteredManagedQs });
+    } else if (operation === 'safeWebExtract') {
+      assert.equal(anonymous.url, '/v1/demo/web-extract');
+      assert.equal(managed.url, '/v1/x402/web-extract');
+      assert.deepEqual(anonymous, { ...managed, baseURL: hosted, url: '/v1/demo/web-extract' });
     } else {
       assert.deepEqual(anonymous, { ...managed, baseURL: hosted });
     }
